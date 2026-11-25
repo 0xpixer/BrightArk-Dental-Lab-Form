@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { canAssignIDesignOrders, canCreateIDesignCases, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canViewIDesign, getIDesignAccessCondition, getIDesignCaseAccessCondition } from './access'
+import { canAssignIDesignOrders, canCreateIDesignCases, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canResubmitIDesignCase, canManageIDesignSchedule, canPublishIDesignPlans, canViewIDesign, getIDesignAccessCondition, getIDesignCaseAccessCondition } from './access'
 
 const dialect = new PgDialect()
 
@@ -36,7 +36,7 @@ test('Treatment Plan Designers can read every iDesign order and publish plans on
   assert.equal(canManageIDesignSchedule('treatment_designer'), false)
   assert.equal(canAssignIDesignOrders('treatment_designer'), false)
   assert.equal(canDeleteIDesignOrders('treatment_designer'), false)
-  assert.equal(canEditIDesignCaseInformation('treatment_designer'), false)
+  assert.equal(canEditIDesignCaseInformation('treatment_designer', 'Entering Info'), false)
 })
 
 test('new clinical cases use the same Doctor and Sales ownership rules', async () => {
@@ -74,11 +74,23 @@ test('allows only Superadmin and Lab Admin to delete iDesign orders', () => {
 })
 
 test('locks submitted case information for clinical and sales accounts', () => {
-  assert.equal(canEditIDesignCaseInformation('superadmin'), true)
-  assert.equal(canEditIDesignCaseInformation('admin'), true)
+  assert.equal(canEditIDesignCaseInformation('superadmin', 'Lab Designing'), true)
+  assert.equal(canEditIDesignCaseInformation('admin', 'Lab Designing'), true)
   for (const role of ['doctor', 'clinic_staff', 'sales', 'treatment_designer']) {
-    assert.equal(canEditIDesignCaseInformation(role), false)
+    for (const progress of ['Lab Designing', 'Awaiting Approval', 'Approved', 'Delivered', 'Canceled']) {
+      assert.equal(canEditIDesignCaseInformation(role, progress), false)
+    }
   }
+})
+
+test('lets the doctor and clinic staff edit and resubmit a case returned to Entering Info', () => {
+  for (const role of ['doctor', 'clinic_staff']) {
+    assert.equal(canEditIDesignCaseInformation(role, 'Entering Info'), true)
+    assert.equal(canResubmitIDesignCase(role, 'Entering Info'), true)
+    assert.equal(canResubmitIDesignCase(role, 'Lab Designing'), false)
+  }
+  for (const role of ['sales', 'sales_director', 'treatment_designer']) assert.equal(canEditIDesignCaseInformation(role, 'Entering Info'), false)
+  for (const role of ['admin', 'superadmin']) assert.equal(canResubmitIDesignCase(role, 'Entering Info'), false)
 })
 
 test('allows Lab Admin, Superadmin and Treatment Plan Designers to download case files as a ZIP', () => {

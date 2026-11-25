@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
@@ -31,7 +31,7 @@ interface DetailPayload {
   plans: PlanRow[]
   activities: Array<{ id: number; detail: string; actorName: string; createdAt: string }>
   course: CourseRow | null
-  permissions: { canManagePlans: boolean; canUpdateStatus: boolean; canApprovePlans: boolean; canManageSchedule: boolean; canViewEditablePlan: boolean; canViewCommercial: boolean; canEditCaseInformation: boolean; canDownloadCaseFiles: boolean; canDeleteCase: boolean; showSales: boolean }
+  permissions: { canManagePlans: boolean; canUpdateStatus: boolean; canApprovePlans: boolean; canManageSchedule: boolean; canViewEditablePlan: boolean; canViewCommercial: boolean; canEditCaseInformation: boolean; canResubmitCase: boolean; canDownloadCaseFiles: boolean; canDeleteCase: boolean; showSales: boolean }
 }
 
 type DetailTab = 'case-information' | 'treatment-progress'
@@ -45,6 +45,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('treatment-progress')
+  const openedTab = useRef(false)
   const [planAttention, setPlanAttention] = useState(0)
   const [highlightPlan, setHighlightPlan] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -56,7 +57,13 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
     const response = await fetch(`/api/idesign/cases/${caseId}`, { cache: 'no-store' })
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) setError(payload.error ?? 'Unable to load case')
-    else { setData(payload); setError(null) }
+    else {
+      setData(payload)
+      setError(null)
+      // A returned case opens on the form the doctor has to update.
+      if (!openedTab.current && payload.permissions?.canResubmitCase) setActiveTab('case-information')
+      openedTab.current = true
+    }
     setLoading(false)
   }, [caseId])
 
@@ -104,6 +111,8 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
       <StatusSummary value={data.case.latestProgress} onReview={reviewTreatmentPlan} />
     </section>
 
+    {data.permissions.canResubmitCase && <div role="status" className="rounded-card border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900"><p className="font-semibold">More information is needed for this case</p><p className="mt-1">Update the records in Case Information, then click Resubmit to send the case back to BrightArk.</p></div>}
+
     <DetailTabs activeTab={activeTab} onChange={setActiveTab} />
 
     <div id="treatment-progress-panel" role="tabpanel" aria-labelledby="treatment-progress-tab" hidden={activeTab !== 'treatment-progress'}>
@@ -119,7 +128,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
 
     <div id="case-information-panel" role="tabpanel" aria-labelledby="case-information-tab" hidden={activeTab !== 'case-information'}>
       {activeTab === 'case-information' && (data.permissions.canEditCaseInformation
-        ? <IDesignCaseInformationEditor caseId={caseId} value={data.case} onSaved={load} downloadUrl={data.permissions.canDownloadCaseFiles ? `/api/idesign/cases/${caseId}/files/download` : undefined} hideHeader />
+        ? <IDesignCaseInformationEditor canResubmit={data.permissions.canResubmitCase} caseId={caseId} value={data.case} onSaved={load} downloadUrl={data.permissions.canDownloadCaseFiles ? `/api/idesign/cases/${caseId}/files/download` : undefined} hideHeader />
         : <IDesignCaseInformationViewer caseId={caseId} value={data.case} downloadUrl={data.permissions.canDownloadCaseFiles ? `/api/idesign/cases/${caseId}/files/download` : undefined} hideHeader />)}
     </div>
 

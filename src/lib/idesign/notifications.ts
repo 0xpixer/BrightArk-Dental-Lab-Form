@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { DESIGNER_ROLES } from '@/lib/admin/roles'
 import { getDb } from '@/lib/db/client'
@@ -40,6 +41,17 @@ export async function notifyIDesignCase(caseRow: CaseOwner, event: {
   }))
 
   return inserted.length
+}
+
+/** Tells the doctor and their clinic staff (in-app + email) that the case needs more information. Never throws. */
+export function queueCaseReturnedNotification(caseRow: CaseOwner, occurredAt: Date) {
+  waitUntil(notifyIDesignCase(caseRow, {
+    type: 'case_returned',
+    title: `More information needed — ${caseRow.orderNo}`,
+    body: `BrightArk needs more information for ${caseRow.patientName}'s clear aligner case. Open the case, update Case Information, then click Resubmit.`,
+    dedupeKey: `case-returned-${caseRow.id}-${occurredAt.getTime()}`,
+    audience: 'clinical',
+  }).catch((error) => { console.error(`Case returned notification failed for order ${caseRow.orderNo}:`, error) }))
 }
 
 async function recipientAccounts(caseRow: CaseOwner, audience: IDesignNotificationAudience) {

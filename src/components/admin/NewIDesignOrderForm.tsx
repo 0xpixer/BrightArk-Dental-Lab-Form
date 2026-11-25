@@ -48,15 +48,15 @@ export function NewIDesignOrderForm() {
   return <IDesignCaseForm mode="create" />
 }
 
-export function IDesignCaseInformationEditor({ caseId, value, onSaved, downloadUrl, hideHeader = false }: { caseId: number; value: IDesignCaseInformationData; onSaved: () => Promise<void>; downloadUrl?: string; hideHeader?: boolean }) {
-  return <IDesignCaseForm mode="edit" caseId={caseId} initialData={value} onSaved={onSaved} downloadUrl={downloadUrl} hideHeader={hideHeader} />
+export function IDesignCaseInformationEditor({ caseId, value, onSaved, downloadUrl, hideHeader = false, canResubmit = false }: { canResubmit?: boolean; caseId: number; value: IDesignCaseInformationData; onSaved: () => Promise<void>; downloadUrl?: string; hideHeader?: boolean }) {
+  return <IDesignCaseForm mode="edit" caseId={caseId} initialData={value} onSaved={onSaved} downloadUrl={downloadUrl} hideHeader={hideHeader} canResubmit={canResubmit} />
 }
 
 export function IDesignCaseInformationViewer({ caseId, value, downloadUrl, hideHeader = false }: { caseId: number; value: IDesignCaseInformationData; downloadUrl?: string; hideHeader?: boolean }) {
   return <IDesignCaseForm mode="view" caseId={caseId} initialData={value} downloadUrl={downloadUrl} hideHeader={hideHeader} />
 }
 
-function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hideHeader = false }: { mode: 'create' | 'edit' | 'view'; caseId?: number; initialData?: IDesignCaseInformationData; onSaved?: () => Promise<void>; downloadUrl?: string; hideHeader?: boolean }) {
+function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hideHeader = false, canResubmit = false }: { canResubmit?: boolean; mode: 'create' | 'edit' | 'view'; caseId?: number; initialData?: IDesignCaseInformationData; onSaved?: () => Promise<void>; downloadUrl?: string; hideHeader?: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
   const listHref = pathname.startsWith('/portal') ? '/portal/idesign/orders' : '/admin/idesign/orders'
@@ -96,11 +96,16 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
   const readOnly = mode === 'view'
   const uploadId = useMemo(() => mode === 'create' ? `draft-${Date.now()}-${crypto.randomUUID().slice(0, 8)}` : `case-${caseId}`, [caseId, mode])
 
-  const validateStepOne = () => {
+  const validateStepOne = (complete = mode === 'create') => {
     if (readOnly) return true
     const errors: StepOneErrors = {}
     if (!patientName.trim()) errors.patientName = 'Name is required'
-    if (mode === 'create') {
+    // A replacement that has not finished uploading would otherwise be saved as a missing file.
+    for (const [slot, items] of Object.entries(files)) {
+      const pending = items?.find((item) => item.status !== 'success' || !item.blobUrl)
+      if (pending) errors[slot as keyof StepOneErrors] = pending.status === 'uploading' ? 'Wait for this upload to finish' : 'Upload failed. Retry or remove this file'
+    }
+    if (complete) {
       if (!gender) errors.gender = 'Gender is required'
       if (!dateOfBirth) errors.dateOfBirth = 'Date of birth is required'
       for (const slot of IDESIGN_REQUIRED_FILE_SLOTS) {
@@ -121,7 +126,9 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (readOnly) return
-    if (!validateStepOne()) { setStep(1); return }
+    const resubmit = canResubmit && ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'resubmit'
+    if (!validateStepOne(mode === 'create' || resubmit)) { setStep(1); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+    if (resubmit && !window.confirm('Resubmit this case to BrightArk? You will not be able to edit it afterwards.')) return
     setSaving(true)
     setSubmitError(null)
     const fileUrls = Object.fromEntries(Object.entries(files).map(([slot, items]) => [slot, (items ?? []).filter((item) => item.status === 'success' && item.blobUrl).map((item) => ({ url: item.blobUrl!, name: item.file.name, size: item.storedSize ?? item.file.size, type: item.storedType ?? item.file.type }))]))
@@ -134,7 +141,7 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
       posteriorExpansionNotAllowed: posteriorExpansion, iprNotAllowed: ipr, molarDistalizationNotAllowed: distalization, remarks,
     }
     try {
-      const response = await fetch(mode === 'create' ? '/api/idesign/cases' : `/api/idesign/cases/${caseId}`, { method: mode === 'create' ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'create' ? caseInformation : { action: 'update_case_information', data: caseInformation }) })
+      const response = await fetch(mode === 'create' ? '/api/idesign/cases' : `/api/idesign/cases/${caseId}`, { method: mode === 'create' ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'create' ? caseInformation : { action: resubmit ? 'resubmit_case' : 'update_case_information', data: caseInformation }) })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Unable to save the order')
       if (mode === 'create') {
@@ -170,14 +177,14 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
         <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[180px_1fr]">
           <SectionHeading number="1.1" title="Basic Information" />
           <div className="grid gap-4 rounded-card bg-bg p-4 sm:grid-cols-3">
-            <Field label="Name" required={mode === 'create'} error={stepOneErrors.patientName}><input disabled={readOnly} value={patientName} onChange={(event) => { setPatientName(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.patientName))} /></Field>
-            <Field label="Gender" required={mode === 'create'} error={stepOneErrors.gender}><select disabled={readOnly} value={gender} onChange={(event) => { setGender(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.gender))}><option value="">Select gender</option>{IDESIGN_GENDERS.map((option) => <option key={option}>{option}</option>)}</select></Field>
-            <Field label="Date of birth" required={mode === 'create'} error={stepOneErrors.dateOfBirth}><input disabled={readOnly} type="date" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={(event) => { setDateOfBirth(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.dateOfBirth))} /></Field>
+            <Field label="Name" required={mode === 'create' || canResubmit} error={stepOneErrors.patientName}><input disabled={readOnly} value={patientName} onChange={(event) => { setPatientName(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.patientName))} /></Field>
+            <Field label="Gender" required={mode === 'create' || canResubmit} error={stepOneErrors.gender}><select disabled={readOnly} value={gender} onChange={(event) => { setGender(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.gender))}><option value="">Select gender</option>{IDESIGN_GENDERS.map((option) => <option key={option}>{option}</option>)}</select></Field>
+            <Field label="Date of birth" required={mode === 'create' || canResubmit} error={stepOneErrors.dateOfBirth}><input disabled={readOnly} type="date" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={(event) => { setDateOfBirth(event.target.value); setSaved(false) }} className={inputClass(Boolean(stepOneErrors.dateOfBirth))} /></Field>
           </div>
         </section>
         <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[180px_1fr]">
           <SectionHeading number="1.2" title="Case Data" />
-          <IDesignCaseUploads uploadId={uploadId} value={files} onChange={setFiles} errors={stepOneErrors} enforceRequired={mode === 'create'} readOnly={readOnly} downloadUrl={downloadUrl} />
+          <IDesignCaseUploads uploadId={uploadId} value={files} onChange={setFiles} errors={stepOneErrors} enforceRequired={mode === 'create' || canResubmit} readOnly={readOnly} downloadUrl={downloadUrl} />
         </section>
         <div className="flex justify-end p-4 sm:p-6"><button type="button" onClick={goNext} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-5 text-sm font-semibold text-white hover:bg-orange-600">Next <MorphIcon icon={ArrowRight} hoverIcon={MoveRight} className="h-4 w-4" /></button></div>
       </div> : <div>
@@ -216,9 +223,10 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
         </section>
         <div className="border-t border-border p-4 sm:p-6">
           {mode === 'create' && <p className="mb-3 text-right text-xs leading-5 text-text-muted">Submitting sends this case to BrightArk for design. Case information will become read-only for doctor accounts.</p>}
+          {canResubmit && <p className="mb-3 text-right text-xs leading-5 text-text-muted">Save Changes keeps the case open for editing. Resubmit sends it back to BrightArk for design and makes it read-only.</p>}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
             <button type="button" onClick={() => setStep(1)} className="inline-flex h-10 items-center justify-center gap-2 rounded-card border border-border px-4 text-sm font-medium text-text hover:bg-bg"><MorphIcon icon={ArrowLeft} hoverIcon={MoveLeft} className="h-4 w-4" />Previous</button>
-            {!readOnly && <div className="flex gap-2">{mode === 'create' && <Link href={listHref} className="inline-flex h-10 items-center rounded-card border border-border px-4 text-sm font-medium text-text hover:bg-bg">Cancel</Link>}<button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"><MorphIcon icon={mode === 'create' ? Send : Save} hoverIcon={BadgeCheck} className="h-4 w-4" />{saving ? mode === 'create' ? 'Submitting...' : 'Saving...' : mode === 'create' ? 'Submit Order' : 'Save Changes'}</button></div>}
+            {!readOnly && <div className="flex gap-2">{mode === 'create' && <Link href={listHref} className="inline-flex h-10 items-center rounded-card border border-border px-4 text-sm font-medium text-text hover:bg-bg">Cancel</Link>}<button type="submit" disabled={saving} className={`inline-flex h-10 items-center gap-2 rounded-card px-5 text-sm font-semibold disabled:opacity-60 ${canResubmit ? 'border border-border text-text hover:bg-bg' : 'bg-primary text-white hover:bg-orange-600'}`}><MorphIcon icon={mode === 'create' ? Send : Save} hoverIcon={BadgeCheck} className="h-4 w-4" />{saving ? mode === 'create' ? 'Submitting...' : 'Saving...' : mode === 'create' ? 'Submit Order' : 'Save Changes'}</button>{canResubmit && <button type="submit" value="resubmit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"><MorphIcon icon={Send} hoverIcon={BadgeCheck} className="h-4 w-4" />Resubmit</button>}</div>}
           </div>
         </div>
       </div>}

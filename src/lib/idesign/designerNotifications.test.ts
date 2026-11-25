@@ -33,3 +33,11 @@ test('falls back when doctor, clinic, or patient are missing', () => {
   assert.match(notification.body, /Clinic: Not provided/)
   assert.match(notification.body, /Patient: Not provided/)
 })
+
+test('builds a resubmission notification that can repeat for the same case', () => {
+  const first = buildDesignerNotification('resubmitted', { ...input, occurredAt: new Date(1000) })
+  const second = buildDesignerNotification('resubmitted', { ...input, occurredAt: new Date(2000) })
+  assert.equal(first.type, 'designer_case_resubmitted')
+  assert.match(first.title, /resubmitted — IDA-20261110-AD0CB1/)
+  assert.notEqual(first.dedupeKey, second.dedupeKey)
+})

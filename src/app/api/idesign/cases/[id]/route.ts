@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
-import { isSalesRole } from '@/lib/admin/roles'
+import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { NextResponse } from 'next/server'
 import { syncCaseFinanceAssignment } from '@/lib/finance/autoCreate'
 import { z } from 'zod'
@@ -15,9 +15,11 @@ import {
   idesignTreatmentPlans,
   idesignTreatmentSteps,
 } from '@/lib/db/schema'
-import { canApproveIDesignPlans, canAssignIDesignOrders, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canViewIDesign } from '@/lib/idesign/access'
+import { canApproveIDesignPlans, canAssignIDesignOrders, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canResubmitIDesignCase, canViewIDesign } from '@/lib/idesign/access'
 import { IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
-import { updateIDesignCaseInformationSchema } from '@/lib/idesign/cases'
+import { createIDesignCaseSchema, IDESIGN_RETURNED_PROGRESS, IDESIGN_SUBMITTED_PROGRESS, updateIDesignCaseInformationSchema } from '@/lib/idesign/cases'
+import { queueDesignerAlignerNotification } from '@/lib/idesign/designerNotifications'
+import { queueCaseReturnedNotification } from '@/lib/idesign/notifications'
 import { calculateAutomaticTreatmentProgress, dateInTimezone } from '@/lib/idesign/schedule'
 import { adoptOrderSales, getDoctorSalesId } from '@/lib/relationships/server'
 import { getAccessibleIDesignCase, recordIDesignActivity, sessionActor } from '@/lib/idesign/workflow'
@@ -28,6 +30,8 @@ const updateCaseSchema = z.union([
   z.object({ latestProgress: z.enum(IDESIGN_PROGRESS_OPTIONS) }),
   z.object({ updateTime: dateValue }),
   z.object({ action: z.literal('update_case_information'), data: updateIDesignCaseInformationSchema }),
+  // Resubmitting needs a complete case, exactly like a new order.
+  z.object({ action: z.literal('resubmit_case'), data: createIDesignCaseSchema }),
   z.object({
     action: z.literal('assign_owners'),
     doctorAccountId: z.number().int().positive().nullable(),
@@ -122,7 +126,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       canManageSchedule: canManageIDesignSchedule(session!.user.role),
       canViewEditablePlan: ['superadmin', 'admin', 'sales', 'sales_director', 'doctor', 'clinic_staff', 'treatment_designer'].includes(session!.user.role),
       canViewCommercial: canSeeCommercial,
-      canEditCaseInformation: canEditIDesignCaseInformation(session!.user.role),
+      canEditCaseInformation: canEditIDesignCaseInformation(session!.user.role, caseRow.latestProgress),
+      canResubmitCase: canResubmitIDesignCase(session!.user.role, caseRow.latestProgress),
       canDownloadCaseFiles: canDownloadIDesignCaseFiles(session!.user.role),
       canDeleteCase: canDeleteIDesignOrders(session!.user.role),
       showSales: session!.user.role !== 'doctor' && session!.user.role !== 'clinic_staff',
@@ -158,15 +163,24 @@ export async function DELETE(_request: Request, { params }: { params: { id: stri
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const { session, error } = await requireSession()
   if (error) return error
-  if (!canManageIDesignPlans(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const role = session!.user.role
+  const canManage = canManageIDesignPlans(role)
+  if (!canManage && !isPortalRole(role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const caseId = Number(params.id)
   if (!Number.isInteger(caseId)) return NextResponse.json({ error: 'Invalid case' }, { status: 400 })
   const caseRow = await getAccessibleIDesignCase(caseId, Number(session!.user.id), session!.user.role)
   if (!caseRow) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
+  // Doctors and clinic staff can only edit or resubmit a case that is back in Entering Info.
+  if (!canManage && !canResubmitIDesignCase(role, caseRow.latestProgress)) {
+    return NextResponse.json({ error: 'This case can no longer be edited. Refresh the page to see its current status.' }, { status: 403 })
+  }
 
   const parsed = updateCaseSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Please check the case information and try again', details: parsed.error.flatten() }, { status: 400 })
+
+  const isPortalAction = 'action' in parsed.data && (parsed.data.action === 'update_case_information' || parsed.data.action === 'resubmit_case')
+  if (!canManage && !isPortalAction) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   if ('action' in parsed.data && parsed.data.action === 'assign_owners') {
     if (!canAssignIDesignOrders(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -218,24 +232,35 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ success: true, salesConflict })
   }
 
-  if ('action' in parsed.data && parsed.data.action === 'update_case_information') {
-    if (!canEditIDesignCaseInformation(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if ('action' in parsed.data && (parsed.data.action === 'update_case_information' || parsed.data.action === 'resubmit_case')) {
+    const resubmit = parsed.data.action === 'resubmit_case'
+    const allowed = resubmit ? canResubmitIDesignCase(role, caseRow.latestProgress) : canEditIDesignCaseInformation(role, caseRow.latestProgress)
+    if (!allowed) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     const now = new Date()
     const db = getDb()
-    await db.update(idesignCases).set({ ...parsed.data.data, updatedAt: now }).where(eq(idesignCases.id, caseId))
+    // Portal writes re-check the status in the update itself, in case an admin moved the case on meanwhile.
+    const updated = await db.update(idesignCases)
+      .set({ ...parsed.data.data, ...(resubmit ? { latestProgress: IDESIGN_SUBMITTED_PROGRESS } : {}), updatedAt: now })
+      .where(canManage ? eq(idesignCases.id, caseId) : and(eq(idesignCases.id, caseId), eq(idesignCases.latestProgress, IDESIGN_RETURNED_PROGRESS)))
+      .returning()
+    if (updated.length === 0) return NextResponse.json({ error: 'This case can no longer be edited. Refresh the page to see its current status.' }, { status: 409 })
     if (caseRow.importedOrderId) {
       await db.update(idesignOrders).set({
         patientName: parsed.data.data.patientName,
+        ...(resubmit ? { latestProgress: IDESIGN_SUBMITTED_PROGRESS } : {}),
         sourceUpdatedOn: now.toISOString().slice(0, 10),
         updatedAt: now,
       }).where(eq(idesignOrders.id, caseRow.importedOrderId))
     }
     await recordIDesignActivity({
       caseId,
-      eventType: 'case_information_updated',
-      detail: 'Case information and clinical records updated',
+      eventType: resubmit ? 'case_resubmitted' : 'case_information_updated',
+      detail: resubmit
+        ? `Case information updated and resubmitted — status changed from ${IDESIGN_RETURNED_PROGRESS} to ${IDESIGN_SUBMITTED_PROGRESS}`
+        : 'Case information and clinical records updated',
       ...sessionActor(session!),
     })
+    if (resubmit) queueDesignerAlignerNotification('resubmitted', updated[0], { occurredAt: now })
     return NextResponse.json({ success: true })
   }
 
@@ -267,6 +292,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     detail: `Status changed from ${caseRow.latestProgress} to ${parsed.data.latestProgress}`,
     ...sessionActor(session!),
   })
+  if (parsed.data.latestProgress === IDESIGN_RETURNED_PROGRESS && caseRow.latestProgress !== IDESIGN_RETURNED_PROGRESS) queueCaseReturnedNotification(caseRow, now)
   // Delivered anchors the production tracker: batch 1-10 was delivered today.
   if (parsed.data.latestProgress === 'Delivered' && caseRow.latestProgress !== 'Delivered') await recordFirstBatchDelivered([caseId], now)
   return NextResponse.json({ success: true })

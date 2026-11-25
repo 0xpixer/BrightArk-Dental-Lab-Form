@@ -3,6 +3,8 @@ import type { LarkAlignerEvent } from '@/lib/lark'
 import { notifyIDesignCase } from '@/lib/idesign/notifications'
 import { resolveAlignerDoctor, type AlignerCaseRow } from '@/lib/idesign/larkAligner'
 
+export type DesignerEvent = LarkAlignerEvent | 'resubmitted'
+
 export interface DesignerNotificationInput {
   caseId: number
   orderNo: string
@@ -11,10 +13,11 @@ export interface DesignerNotificationInput {
   clinic: string | null
   planId?: number | null
   planVersion?: number | null
+  occurredAt?: Date
 }
 
 /** Builds the in-app/email notification sent to treatment plan designers for a clear aligner event. */
-export function buildDesignerNotification(event: LarkAlignerEvent, input: DesignerNotificationInput) {
+export function buildDesignerNotification(event: DesignerEvent, input: DesignerNotificationInput) {
   const patient = input.patientName.trim() || 'Not provided'
   const details = [
     `Order: ${input.orderNo}`,
@@ -32,6 +35,15 @@ export function buildDesignerNotification(event: LarkAlignerEvent, input: Design
       dedupeKey: `designer-plan-approved-${input.planId ?? input.caseId}`,
     }
   }
+  if (event === 'resubmitted') {
+    return {
+      type: 'designer_case_resubmitted',
+      title: `Clear aligner order resubmitted — ${input.orderNo}`,
+      body: `The case information for ${patient} was updated and the order was resubmitted.\n\n${details}`,
+      // A case can be returned and resubmitted more than once.
+      dedupeKey: `designer-case-resubmitted-${input.caseId}-${(input.occurredAt ?? new Date()).getTime()}`,
+    }
+  }
   return {
     type: 'designer_case_submitted',
     title: `New clear aligner order — ${input.orderNo}`,
@@ -47,9 +59,9 @@ type DesignerCaseRow = AlignerCaseRow & { salesAccountId: number | null }
  * Never throws and never delays the response.
  */
 export function queueDesignerAlignerNotification(
-  event: LarkAlignerEvent,
+  event: DesignerEvent,
   caseRow: DesignerCaseRow,
-  extra: { planId?: number | null; planVersion?: number | null } = {},
+  extra: { planId?: number | null; planVersion?: number | null; occurredAt?: Date } = {},
 ) {
   waitUntil((async () => {
     try {
@@ -62,6 +74,7 @@ export function queueDesignerAlignerNotification(
         clinic,
         planId: extra.planId,
         planVersion: extra.planVersion,
+        occurredAt: extra.occurredAt,
       })
       await notifyIDesignCase(caseRow, { ...notification, audience: 'designers' })
     } catch (error) {

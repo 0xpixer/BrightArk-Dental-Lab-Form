@@ -1,6 +1,7 @@
 import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { idesignCases, idesignOrders } from '@/lib/db/schema'
 import { isAdminRole, isDesignerRole, isPortalRole, isSalesDirectorRole, isSalesRole } from '@/lib/admin/roles'
+import { IDESIGN_RETURNED_PROGRESS } from '@/lib/idesign/cases'
 import { getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesScopeIds } from '@/lib/sales/access'
 
@@ -58,8 +59,13 @@ export function canDeleteIDesignOrders(role: string) {
   return isAdminRole(role)
 }
 
-export function canEditIDesignCaseInformation(role: string) {
-  return isAdminRole(role)
+/** Admins always; the doctor and their clinic staff only while the case is back in Entering Info. */
+export function canEditIDesignCaseInformation(role: string, latestProgress: string) {
+  return isAdminRole(role) || canResubmitIDesignCase(role, latestProgress)
+}
+
+export function canResubmitIDesignCase(role: string, latestProgress: string) {
+  return isPortalRole(role) && latestProgress === IDESIGN_RETURNED_PROGRESS
 }
 
 export function canDownloadIDesignCaseFiles(role: string) {
