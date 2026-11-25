@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Check, MoveLeft, MoveRight, Plus, Sa
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { trackAlignerOrderCreated } from '@/lib/analytics/openaiPixel'
 import { FDIToothChart } from '@/components/idesign/FDIToothChart'
 import { IDesignCaseUploads, type IDesignUploadState } from '@/components/idesign/IDesignCaseUploads'
 import { ReserveSpaceChart } from '@/components/idesign/ReserveSpaceChart'
@@ -137,6 +138,7 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Unable to save the order')
       if (mode === 'create') {
+        if (pathname.startsWith('/portal')) trackAlignerOrderCreated()
         router.push(listHref)
         router.refresh()
       } else {

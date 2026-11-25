@@ -19,6 +19,9 @@ export default auth((req) => {
     const loginUrl = new URL('/admin/login', req.url)
     // Keep the query so emailed links (e.g. a Finance password reset token) survive the sign-in.
     loginUrl.searchParams.set('callbackUrl', pathname + req.nextUrl.search)
+    // The pixel on the login page reads the ChatGPT ad click id from its own URL.
+    const clickId = req.nextUrl.searchParams.get('oppref')
+    if (clickId) loginUrl.searchParams.set('oppref', clickId)
     return NextResponse.redirect(loginUrl)
   }
 
