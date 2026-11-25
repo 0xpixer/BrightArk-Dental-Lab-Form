@@ -4,14 +4,14 @@ import { useEffect, useState, Suspense } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { signIn } from 'next-auth/react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { ArrowUpRight, CircleUserRound, ExternalLink, Eye, EyeOff, UserPlus } from 'lucide'
 import { getSafeLoginCallback } from '@/lib/siteRouting'
+import { OpenAIPixel } from '@/components/analytics/OpenAIPixel'
 import { PasswordResetForm } from '@/components/auth/PasswordResetForm'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 
 function LoginForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
 
   const [username, setUsername] = useState('')
@@ -30,11 +30,12 @@ function LoginForm() {
       .then((response) => response.ok ? response.json() : null)
       .then((session) => {
         if (cancelled || !session?.user) return
-        router.replace(getSafeLoginCallback(searchParams.get('callbackUrl'), window.location.host))
+        // Full page load, so the pixel on this page does not stay active inside the portal.
+        window.location.replace(getSafeLoginCallback(searchParams.get('callbackUrl'), window.location.host))
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [router, searchParams])
+  }, [searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -57,12 +58,12 @@ function LoginForm() {
     }
 
     const callbackUrl = getSafeLoginCallback(searchParams.get('callbackUrl'), window.location.host)
-    router.replace(callbackUrl)
-    router.refresh()
+    window.location.replace(callbackUrl)
   }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4">
+      <OpenAIPixel />
       <div className="w-full max-w-md rounded-card border border-border bg-surface p-8">
         <div className="mb-6 flex flex-col items-center">
           <Image src="/Logo-SVG.svg" alt="BrightArk" width={160} height={48} className="mb-4 h-12 w-auto" />
