@@ -51,8 +51,8 @@ function build(base: string, keys: readonly string[], filters: object) {
     else if (value === true) params.set(key, '1')
     else if (typeof value === 'string' && value) params.set(key, value)
   }
-  // Clear Aligners is the Finance page's default tab and needs no parameter.
-  if (params.get('tab') === 'aligners') params.delete('tab')
+  // Overview is the Finance page's default tab and needs no parameter.
+  if (params.get('tab') === 'overview') params.delete('tab')
   const query = params.toString()
   return query ? `${base}?${query}` : base
 }

@@ -121,7 +121,8 @@ test('list links round-trip through the list parsers', () => {
   assert.equal(parsed.open, false)
 
   const finance = financeListHref('/admin/finance', { tab: 'aligners', status: 'Paid', paidFrom: '2026-11-01', paidTo: '2026-11-30' })
-  assert.equal(finance, '/admin/finance?status=Paid&paidFrom=2026-11-01&paidTo=2026-11-30')
+  assert.equal(finance, '/admin/finance?tab=aligners&status=Paid&paidFrom=2026-11-01&paidTo=2026-11-30')
+  assert.equal(financeListHref('/admin/finance', { tab: 'overview', status: 'Paid' }), '/admin/finance?status=Paid')
   assert.equal(parseFinanceListFilters(new URLSearchParams('invoiceFrom=2026-13-01&doctorId=abc')).invoiceFrom, undefined)
   assert.equal(labListHref('/admin/submissions', { status: ['pending', 'in_production'] }), '/admin/submissions?status=pending&status=in_production')
   assert.deepEqual(describeListFilters({ createdFrom: '2026-11-01', createdTo: '2026-11-30', category: 'iAlign' }), ['Created 1 Nov 2026 – 30 Nov 2026', 'Category: Clear Aligners'])

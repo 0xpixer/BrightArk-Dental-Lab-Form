@@ -90,7 +90,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   onSettings?: () => void
 }) {
   const showDoctor = area === 'admin'
-  const [tab, setTab] = useState<FinanceTab>('aligners')
+  const [tab, setTab] = useState<FinanceTab>('overview')
   const [rows, setRows] = useState<FinanceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -178,7 +178,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     setCategory('')
     setPage(1)
     const url = new URL(window.location.href)
-    if (value !== 'aligners') url.searchParams.set('tab', value)
+    if (value !== 'overview') url.searchParams.set('tab', value)
     else url.searchParams.delete('tab')
     window.history.replaceState(null, '', url)
   }

@@ -25,13 +25,13 @@ export function financeTabCategories(tab: FinanceTab): string[] {
 }
 
 export function parseFinanceTab(value: string | null | undefined): FinanceTab {
-  return value === 'overview' || value === 'dental' || value === 'devices' ? value : 'aligners'
+  return value === 'aligners' || value === 'dental' || value === 'devices' ? value : 'overview'
 }
 
-/** The Finance page URL for a tab; Clear Aligners is the default and needs no parameter. */
+/** The Finance page URL for a tab; Overview is the default and needs no parameter. */
 export function financeTabHref(base: string, tab: FinanceTab | undefined, overdueOnly = false) {
   const params = new URLSearchParams()
-  if (tab && tab !== 'aligners') params.set('tab', tab)
+  if (tab && tab !== 'overview') params.set('tab', tab)
   if (overdueOnly) params.set('overdue', '1')
   const query = params.toString()
   return query ? `${base}?${query}` : base
