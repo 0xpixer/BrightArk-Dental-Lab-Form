@@ -11,6 +11,7 @@ import { WearSchedulePanel } from '@/components/idesign/IDesignCaseDetail'
 import { getIDesignPlanApprovalState } from '@/lib/idesign/approval'
 import { IDESIGN_VIEW_BUTTON_CLASS, IDesignPlanReviewPanel } from '@/components/idesign/IDesignTreatmentPlans'
 import { IDesignPatientAvatar } from '@/components/idesign/IDesignPatientAvatar'
+import HScroll from '@/components/ui/HScroll'
 
 interface CaseRow {
   id: number
@@ -190,7 +191,7 @@ function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrde
         </div>}
       </article>
     })}</div>
-    <div className="hidden overflow-x-auto md:block"><table className={`w-full ${canAssignOrders ? 'min-w-[1120px]' : 'min-w-[940px]'}`}>
+    <HScroll className="hidden md:block"><table className={`w-full ${canAssignOrders ? 'min-w-[1120px]' : 'min-w-[940px]'}`}>
       <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted"><tr><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Doctor</th>{canAssignOrders && <th className="px-4 py-3">Account Access</th>}<th className="px-4 py-3">Status</th><th className="px-4 py-3">Treatment Plan</th><th className="px-4 py-3">Est. Wear Schedule</th><th className="px-4 py-3">Update Time</th></tr></thead>
       <tbody>{loading ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</td></tr> : cases.length === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">No clear aligner orders yet</td></tr> : cases.map((item) => {
         const approvalState = getIDesignPlanApprovalState(item.latestProgress, item.currentPlanStatus)
@@ -214,7 +215,7 @@ function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrde
           {scheduleExpanded && <tr className="border-b border-border bg-bg/40"><td colSpan={columnCount} className="p-4"><WearSchedulePanel course={null} importedTotalSteps={item.importedTotalSteps ?? undefined} canManage caseId={item.id} reload={reload} /></td></tr>}
         </Fragment>
       })}</tbody>
-    </table></div>
+    </table></HScroll>
     <footer className="flex items-center justify-between border-t border-border px-4 py-3"><p className="text-xs text-text-muted">Page {page} of {totalPages}</p><div className="flex gap-1"><button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading} className="grid h-11 w-11 place-items-center rounded border border-border text-text-muted hover:bg-bg disabled:opacity-40 md:h-8 md:w-8" title="Previous page"><MorphIcon icon={ChevronLeft} hoverIcon={ChevronsLeft} className="h-4 w-4" /></button><button type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading} className="grid h-11 w-11 place-items-center rounded border border-border text-text-muted hover:bg-bg disabled:opacity-40 md:h-8 md:w-8" title="Next page"><MorphIcon icon={ChevronRight} hoverIcon={ChevronsRight} className="h-4 w-4" /></button></div></footer>
   </div>
 }

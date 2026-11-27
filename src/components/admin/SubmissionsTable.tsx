@@ -7,6 +7,7 @@ import { MorphIcon } from '@/components/ui/MorphIcon'
 import { ShareLinkModal } from './ShareLinkModal'
 import { isOrderStatusOverdue, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, ORDER_STATUS_STYLES } from '@/lib/orderStatus'
 import { ORDER_NOTE_MAX_LENGTH } from '@/lib/orderActivity'
+import HScroll from '@/components/ui/HScroll'
 
 interface OrderRow {
   id: number
@@ -279,7 +280,7 @@ export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, ini
             </li>
           ))}
         </ul>
-        <div className="hidden overflow-x-auto md:block">
+        <HScroll className="hidden md:block">
           <table className="w-full min-w-[1160px]">
             <thead className="border-b border-border bg-bg">
               <tr>
@@ -417,7 +418,7 @@ export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, ini
               )}
             </tbody>
           </table>
-        </div>
+        </HScroll>
 
         <div className="flex items-center justify-between border-t border-border px-4 py-3">
           <button

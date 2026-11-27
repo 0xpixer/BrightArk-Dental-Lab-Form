@@ -7,6 +7,7 @@ import { MorphIcon } from '@/components/ui/MorphIcon'
 import { categoryLabel } from '@/lib/idesign/orders'
 import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
 import { computeFinanceTotal, FINANCE_CURRENCIES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
+import HScroll from '@/components/ui/HScroll'
 
 interface FinanceRow {
   id: number
@@ -313,7 +314,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
               : rows.map((row) => <FinanceCard key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} onEdit={() => startEdit(row)} />)}
         </div>}
         {/* relative: keeps the table's sr-only labels inside this scroller, or they widen the page and scroll it sideways. */}
-        <div className={`relative overflow-x-auto ${editingId === null ? 'hidden md:block' : ''}`}>
+        <HScroll className={`relative ${editingId === null ? 'hidden md:block' : ''}`}>
           <table className={`w-full ${canManage ? 'min-w-[1680px]' : 'min-w-[1240px]'}`}>
             <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted">
               <tr>
@@ -342,7 +343,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                     : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} />)}
             </tbody>
           </table>
-        </div>
+        </HScroll>
         <footer className="flex items-center justify-between border-t border-border px-4 py-3">
           <p className="text-xs text-text-muted">Page {page} of {totalPages}</p>
           <div className="flex gap-1">

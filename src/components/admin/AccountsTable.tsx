@@ -7,6 +7,7 @@ import { MorphIcon } from '@/components/ui/MorphIcon'
 import { CityInput, CountrySelect } from '@/components/ui/LocationInputs'
 import { Toast } from './Toast'
 import { ACCOUNT_ROLES, formatAdminRole, isSalesRole, type AccountRole } from '@/lib/admin/roles'
+import HScroll from '@/components/ui/HScroll'
 
 interface Account {
   id: number
@@ -208,7 +209,7 @@ export function AccountsTable({ currentUserId, currentUserRole }: { currentUserI
         )}
       </div>
 
-      <div className="relative overflow-x-auto rounded-card border border-border bg-surface">
+      <HScroll className="relative rounded-card border border-border bg-surface">
         <table className="w-full min-w-[1380px] table-fixed">
           <colgroup>
             <col className="w-[140px]" />
@@ -380,7 +381,7 @@ export function AccountsTable({ currentUserId, currentUserRole }: { currentUserI
             )}
           </tbody>
         </table>
-      </div>
+      </HScroll>
 
       {resetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

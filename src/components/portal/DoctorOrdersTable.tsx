@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { StatusBadge } from '@/components/admin/StatusBadge'
 import { isOrderStatusOverdue, ORDER_STATUS_OPTIONS } from '@/lib/orderStatus'
+import HScroll from '@/components/ui/HScroll'
 
 interface Order {
   id: number
@@ -148,7 +149,7 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
       </div>
 
       <div className="hidden overflow-hidden rounded-card border border-border bg-surface md:block">
-        <table className="w-full">
+        <HScroll><table className="w-full">
           <thead className="border-b border-border bg-bg">
             <tr>
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">Order</th>
@@ -179,7 +180,7 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></HScroll>
       </div>
     </>
   )

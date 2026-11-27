@@ -11,6 +11,7 @@ import {
   IDESIGN_PROGRESS_STYLES,
 } from '@/lib/idesign/orders'
 import { IDesignImportDialog } from './IDesignImportDialog'
+import HScroll from '@/components/ui/HScroll'
 
 interface IDesignOrderRow {
   id: number
@@ -156,7 +157,7 @@ export function IDesignOrdersTable({ initialProgress = '', canManage = false }: 
       {notice && <div role="status" className="rounded-card border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{notice}</div>}
 
       <section className="overflow-hidden rounded-card border border-border bg-surface">
-        <div className="overflow-x-auto">
+        <HScroll>
           <table className="w-full min-w-[1120px]">
             <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted">
               <tr>
@@ -193,7 +194,7 @@ export function IDesignOrdersTable({ initialProgress = '', canManage = false }: 
               ))}
             </tbody>
           </table>
-        </div>
+        </HScroll>
         <footer className="flex items-center justify-between border-t border-border px-4 py-3">
           <p className="text-xs text-text-muted">Page {page} of {totalPages}</p>
           <div className="flex gap-1">

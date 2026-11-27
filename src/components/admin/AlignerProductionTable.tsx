@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { BellRing, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { batchOptions, PRODUCTION_INTERVAL_DAYS } from '@/lib/idesign/production'
+import HScroll from '@/components/ui/HScroll'
 
 interface ProductionRow {
   caseId: number
@@ -77,7 +78,7 @@ export function AlignerProductionTable() {
     </header>
     {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
     <div className="overflow-hidden rounded-card border border-border bg-surface">
-      <div className="overflow-x-auto"><table className="w-full min-w-[880px]">
+      <HScroll><table className="w-full min-w-[880px]">
         <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted"><tr>
           <th className="px-4 py-3">Patient / Order No.</th><th className="px-4 py-3">Doctor</th><th className="px-4 py-3">Total Stages</th><th className="px-4 py-3">Delivered Stages</th><th className="px-4 py-3">Delivered Date</th><th className="px-4 py-3">Next Production Due</th>
         </tr></thead>
@@ -101,7 +102,7 @@ export function AlignerProductionTable() {
             <td className="px-4 py-3 text-sm">{due ? <span className={`inline-flex items-center gap-1.5 ${overdue ? 'font-semibold text-red-600' : 'text-text'}`}>{due}{row.notifiedForCurrentBatch && <span title="Reminder email sent for this batch"><MorphIcon icon={BellRing} className="h-3.5 w-3.5 text-text-muted" /></span>}</span> : <span className="text-text-muted">-</span>}</td>
           </tr>
         })}</tbody>
-      </table></div>
+      </table></HScroll>
       <footer className="flex items-center justify-between border-t border-border px-4 py-3"><p className="text-xs text-text-muted">Page {page} of {totalPages}</p><div className="flex gap-1">
         <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading} className="grid h-11 w-11 place-items-center rounded border border-border text-text-muted hover:bg-bg disabled:opacity-40 md:h-8 md:w-8" title="Previous page"><MorphIcon icon={ChevronLeft} hoverIcon={ChevronsLeft} className="h-4 w-4" /></button>
         <button type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading} className="grid h-11 w-11 place-items-center rounded border border-border text-text-muted hover:bg-bg disabled:opacity-40 md:h-8 md:w-8" title="Next page"><MorphIcon icon={ChevronRight} hoverIcon={ChevronsRight} className="h-4 w-4" /></button>

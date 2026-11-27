@@ -12,6 +12,7 @@ import { CrmDuplicateReview } from './CrmDuplicates'
 import { ContractControl } from './ContractControl'
 import { AvatarPicker, DoctorAvatar } from './DoctorAvatar'
 import { composeFullName } from '@/lib/personName'
+import HScroll from '@/components/ui/HScroll'
 import {
   CRM_FIELD_DEFS, CRM_LEAD_FIELDS, CRM_OWNER_FIELD, localToday, lockReason,
   type CrmOptions, type CrmRow, type CrmValue, type CrmViewer,
@@ -221,7 +222,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
             ))}
         </div>
 
-        <div className="relative hidden overflow-x-auto md:block">
+        <HScroll className="relative hidden md:block">
           <table className={`w-full ${viewer?.canChooseOwner ? 'min-w-[2280px]' : 'min-w-[2120px]'}`}>
             <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted">
               <tr>
@@ -246,7 +247,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
                 ))}
             </tbody>
           </table>
-        </div>
+        </HScroll>
       </section>
 
       {openRow && viewer && <CrmEditSheet row={openRow} viewer={viewer} options={options} onClose={() => setOpenId(null)} onSave={(field, value) => saveField(openRow.id, field, value)} onContract={(contract) => saveContract(openRow.id, contract)} onDelete={() => deleteRecord(openRow.id)} />}

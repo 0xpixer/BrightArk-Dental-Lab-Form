@@ -34,6 +34,7 @@ import { IDesignPlanReviewPanel } from '@/components/idesign/IDesignTreatmentPla
 import { IDESIGN_PROGRESS_COLORS, IDESIGN_PROGRESS_OPTIONS, IDESIGN_PROGRESS_STYLES } from '@/lib/idesign/orders'
 import { ORDER_STATUS_CHART_COLORS, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, ORDER_STATUS_STYLES } from '@/lib/orderStatus'
 import type { CurrencyAmount, PartnerCaseItem, PartnerLabItem, PartnerWearItem, TrendPoint } from '@/lib/overview/partner'
+import HScroll from '@/components/ui/HScroll'
 
 type Tab = 'aligners' | 'lab'
 
@@ -604,7 +605,7 @@ function DoctorTable({ doctors, onSelect }: { doctors: DoctorSummary[]; onSelect
   return (
     <Panel title="My doctors" subtitle="Workload per doctor · tap one to focus the overview" icon={Users} action={<CountBadge value={doctors.length} />}>
       <div className="hidden overflow-hidden rounded-card border border-border md:block">
-        <table className="w-full text-sm">
+        <HScroll><table className="w-full text-sm">
           <thead className="bg-bg text-left text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             <tr><th className="px-4 py-2.5">Doctor</th><th className="px-4 py-2.5 text-right">Active aligner cases</th><th className="px-4 py-2.5 text-right">Awaiting approval</th><th className="px-4 py-2.5 text-right">Active lab orders</th><th className="w-10" /></tr>
           </thead>
@@ -619,7 +620,7 @@ function DoctorTable({ doctors, onSelect }: { doctors: DoctorSummary[]; onSelect
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></HScroll>
       </div>
       <ul className="space-y-2 md:hidden">
         {visible.map((doctor) => (
