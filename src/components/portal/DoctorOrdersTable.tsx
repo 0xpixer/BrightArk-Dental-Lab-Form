@@ -85,7 +85,7 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
           <h1 className="text-xl font-semibold text-text">Orders</h1>
           <p className="mt-1 text-sm text-text-muted">Orders and saved work for your clinic.</p>
         </div>
-        <Link href="/" className="inline-flex min-h-11 shrink-0 items-center rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-[#e06d15] md:min-h-0">
+        <Link href="/portal/orders/new" className="inline-flex min-h-11 shrink-0 items-center rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-[#e06d15] md:min-h-0">
           New Order
         </Link>
       </div>
