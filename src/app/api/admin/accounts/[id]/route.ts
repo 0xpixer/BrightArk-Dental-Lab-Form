@@ -7,6 +7,7 @@ import { requireAdmin } from '@/lib/admin/session'
 import { isAccountRole, isSalesRole } from '@/lib/admin/roles'
 import { canViewAccount, normalizeActorName } from '@/lib/admin/accountIdentity'
 import { onSalesAssignmentsChanged } from '@/lib/crm/hooks'
+import { composeFullName, splitFullName } from '@/lib/personName'
 
 export async function PATCH(
   request: Request,
@@ -46,6 +47,11 @@ export async function PATCH(
     const parsedName = normalizeActorName(body.fullName)
     if (parsedName.error) return NextResponse.json({ error: parsedName.error }, { status: 400 })
     updateData.fullName = parsedName.value
+    if (existing.role === 'doctor') {
+      // Doctors also carry title / first / last name parts (sign-up, CRM); keep them in step.
+      const parts = splitFullName(parsedName.value, existing.namePrefix ?? 'Dr')
+      Object.assign(updateData, parts, { fullName: composeFullName(parts) })
+    }
   }
 
   for (const [field, maxLength] of [['country', 100], ['city', 120]] as const) {

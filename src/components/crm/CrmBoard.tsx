@@ -6,10 +6,12 @@ import { MorphIcon } from '@/components/ui/MorphIcon'
 import { IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
 import { Toast } from '@/components/admin/Toast'
 import { CRM_STATUS_LABELS, crmNeedsContract, type CrmStatus } from '@/lib/crm/crm'
-import { AccountTypeBadge, CrmApiBase, EditableValue, FollowUpBadge, OrdersSummary, SourceBadge, StatusBadge } from './CrmCells'
+import { AccountTypeBadge, CrmApiBase, DiscountText, EditableValue, FollowUpBadge, OrdersSummary, SourceBadge, StatusBadge } from './CrmCells'
 import { CrmCreateSheet, CrmEditSheet } from './CrmSheet'
+import { CrmDuplicateReview } from './CrmDuplicates'
 import { ContractControl } from './ContractControl'
 import { AvatarPicker, DoctorAvatar } from './DoctorAvatar'
+import { composeFullName } from '@/lib/personName'
 import {
   CRM_FIELD_DEFS, CRM_LEAD_FIELDS, CRM_OWNER_FIELD, localToday, lockReason,
   type CrmOptions, type CrmRow, type CrmValue, type CrmViewer,
@@ -79,22 +81,26 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
       const to = options.owners.find((owner) => owner.id === value)?.name ?? 'the new sales rep'
       if (!window.confirm(`Move ${target.fullName} to ${to}? The doctor's sales assignment and existing orders move too.`)) return
     }
+    // The name editor saves its three parts (plus the recomposed display name) as one patch.
+    const isName = field === 'fullName' && value !== null && typeof value === 'object' && !Array.isArray(value)
+    const patch: Record<string, unknown> = isName ? { ...value } : { [field]: value }
+    const changed = isName ? ['namePrefix', 'lastName', 'firstName', 'fullName'] : [field]
     let before: CrmRow | undefined
     setRows((current) => current.map((row) => {
       if (row.id !== id) return row
       before = row
-      const next = { ...row, [field]: value } as CrmRow
+      const next = { ...row, ...patch, ...(isName ? { fullName: composeFullName(patch) } : {}) } as CrmRow
       if (field === 'salesId') next.ownerName = options.owners.find((owner) => owner.id === value)?.name ?? row.ownerName
       return next
     }))
     try {
-      const response = await fetch(`${apiBase}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: value }) })
+      const response = await fetch(`${apiBase}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error ?? 'Could not save the change')
       if (payload.row) setRows((current) => current.map((row) => row.id === id ? payload.row : row))
     } catch (saveError) {
       setRows((current) => current.map((row) => row.id === id && before
-        ? { ...row, [field]: before[field as keyof CrmRow], ownerName: before.ownerName } as CrmRow
+        ? { ...row, ...Object.fromEntries(changed.map((key) => [key, before![key as keyof CrmRow]])), ownerName: before.ownerName } as CrmRow
         : row))
       setToast(saveError instanceof Error ? saveError.message : 'Could not save the change')
     }
@@ -184,6 +190,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
         </div>
       </section>
 
+      {viewer?.role === 'superadmin' && <CrmDuplicateReview apiBase={apiBase} onChanged={() => void load()} />}
       {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {truncated && <div role="status" className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Showing the first 500 doctors. Use search or filters to narrow the list.</div>}
 
@@ -206,6 +213,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
                   <span className="text-text-muted">Follow-up: <FollowUpBadge date={row.nextFollowUp} /></span>
                   {viewer?.canChooseOwner && <span className="text-text-muted">Rep: {row.ownerName}</span>}
                   {row.accountType && <AccountTypeBadge type={row.accountType} />}
+                  {row.discount !== null && row.discount > 0 && <span className="font-semibold text-green-700">{row.discount}% off</span>}
                   {crmNeedsContract(row.accountType) && !row.hasContract && <span className="font-medium text-amber-700">No contract</span>}
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-2"><OrdersSummary row={row} compact /><MorphIcon icon={ChevronRight} hoverIcon={ChevronsRight} className="h-4 w-4 shrink-0 text-text-muted" /></div>
@@ -219,7 +227,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
               <tr>
                 {leadDefs.map((def, index) => <th key={def.key} className={`px-2 py-3 ${def.width} ${index === 0 ? 'sticky left-0 z-10 bg-bg' : ''}`}>{def.label}</th>)}
                 <th className="w-48 px-2 py-3">Orders</th>
-                {restDefs.flatMap((def) => [<th key={def.key} className={`px-2 py-3 ${def.width}`}>{def.label}</th>, ...(def.key === 'accountType' ? [<th key="contract" className="w-48 px-2 py-3">Contract</th>] : [])])}
+                {restDefs.flatMap((def) => [<th key={def.key} className={`px-2 py-3 ${def.width}`}>{def.label}</th>, ...(def.key === 'accountType' ? [<th key="discount" className="w-24 px-2 py-3">Discount</th>, <th key="contract" className="w-48 px-2 py-3">Contract</th>] : [])])}
                 <th className="w-32 px-2 py-3">Source</th>
                 <th className="w-24 px-2 py-3"><span className="sr-only">Open</span></th>
               </tr>
@@ -231,7 +239,7 @@ export function CrmBoard({ apiBase = '/api/crm/doctors' }: { apiBase?: string })
                   <tr key={row.id} className="group border-b border-border align-top last:border-0 hover:bg-bg/60">
                     {leadDefs.map((def, index) => cell(row, def, index === 0))}
                     <td className="px-2 py-2.5"><OrdersSummary row={row} /></td>
-                    {restDefs.flatMap((def) => [cell(row, def, false), ...(def.key === 'accountType' ? [<td key="contract" className="w-48 px-2 py-2"><ContractControl record={row} variant="cell" onChange={(contract) => saveContract(row.id, contract)} onError={setToast} /></td>] : [])])}
+                    {restDefs.flatMap((def) => [cell(row, def, false), ...(def.key === 'accountType' ? [<td key="discount" className="w-24 px-2 py-2.5"><DiscountText discount={row.discount} /></td>, <td key="contract" className="w-48 px-2 py-2"><ContractControl record={row} variant="cell" onChange={(contract) => saveContract(row.id, contract)} onError={setToast} /></td>] : [])])}
                     <td className="px-2 py-2.5"><SourceBadge row={row} /></td>
                     <td className="px-2 py-2 text-right"><button type="button" onClick={() => setOpenId(row.id)} className={IDESIGN_VIEW_BUTTON_CLASS}><MorphIcon icon={Eye} hoverIcon={PanelRightOpen} className="h-3 w-3" />Open</button></td>
                   </tr>

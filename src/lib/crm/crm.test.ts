@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildCrmAccess, canAccessCrmOwner, canChooseCrmOwner, canViewCrm, crmCreateSchema, crmFieldAccess,
-  crmPatchSchema, followUpState, crmNeedsContract, isAllowedCrmAvatarUrl, isAllowedCrmContractUrl, lockedFieldsInPatch, normalizeCrmEmail, sumByCurrency,
+  crmPatchSchema, followUpState, crmNameUpdate, crmNeedsContract, crmTagDiscount, isAllowedCrmAvatarUrl, isAllowedCrmContractUrl, lockedFieldsInPatch, normalizeCrmEmail, sumByCurrency,
 } from './crm'
 
 test('only Superadmin, Sales Directors and Sales can see the CRM', () => {
@@ -49,6 +49,7 @@ test('input validation normalises emails, tags and dates', () => {
   assert.equal(created.phone, null)
   assert.equal(created.status, 'lead')
   assert.equal(crmCreateSchema.safeParse({ fullName: '' }).success, false)
+  assert.equal(crmCreateSchema.safeParse({ firstName: 'Jane' }).success, false, 'last name is required')
   assert.equal(crmPatchSchema.safeParse({ email: 'not-an-email' }).success, false)
   assert.equal(crmPatchSchema.safeParse({ nextFollowUp: '2026-02-30x' }).success, false)
   assert.equal(crmPatchSchema.safeParse({ status: 'won' }).success, false)
@@ -84,12 +85,34 @@ test('doctor photos only accept our own crm-avatars blob uploads', () => {
   assert.deepEqual(lockedFieldsInPatch({ avatarUrl: good }, crmFieldAccess({ doctorAccountId: 5, assigned: true })), [])
 })
 
-test('Tag is one of KA / Non-KA / OEM / Distributor; every tag except Non-KA needs a contract', () => {
-  for (const type of ['KA', 'OEM', 'Distributor']) assert.equal(crmNeedsContract(type), true, type)
-  for (const type of ['Non-KA', null, '', 'ka']) assert.equal(crmNeedsContract(type), false, String(type))
-  assert.deepEqual(crmPatchSchema.parse({ accountType: 'OEM' }), { accountType: 'OEM' })
+test('Tag is Regular / Member / VIP / OEM / Distributor; every tag except Regular needs a contract', () => {
+  for (const type of ['Member', 'VIP', 'OEM', 'Distributor']) assert.equal(crmNeedsContract(type), true, type)
+  for (const type of ['Regular', null, '', 'member', 'KA']) assert.equal(crmNeedsContract(type), false, String(type))
+  assert.deepEqual(crmPatchSchema.parse({ accountType: 'VIP' }), { accountType: 'VIP' })
   assert.deepEqual(crmPatchSchema.parse({ accountType: '' }), { accountType: null })
-  assert.equal(crmPatchSchema.safeParse({ accountType: 'VIP' }).success, false)
+  assert.equal(crmPatchSchema.safeParse({ accountType: 'KA' }).success, false, 'old names are no longer accepted')
+})
+
+test('Tag discounts: Regular 0%, Member 30%, VIP 40%; none set for OEM / Distributor', () => {
+  assert.equal(crmTagDiscount('Regular'), 0)
+  assert.equal(crmTagDiscount('Member'), 30)
+  assert.equal(crmTagDiscount('VIP'), 40)
+  assert.equal(crmTagDiscount('OEM'), null)
+  assert.equal(crmTagDiscount('Distributor'), null)
+  assert.equal(crmTagDiscount(null), null)
+})
+
+test('CRM names: prefix / first / last in, display name composed', () => {
+  const created = crmCreateSchema.parse({ namePrefix: 'Prof', lastName: ' Tan ', firstName: ' Mei  Ling ' })
+  assert.deepEqual([created.namePrefix, created.firstName, created.lastName, created.fullName], ['Prof', 'Mei  Ling', 'Tan', 'Prof Mei  Ling Tan'.replace(/\s+/g, ' ')])
+  assert.equal(crmCreateSchema.parse({ lastName: 'Loke' }).fullName, 'Dr Loke', 'title defaults to Dr')
+  assert.equal(crmCreateSchema.parse({ fullName: 'drg. Putri Lestari' }).lastName, 'Lestari', 'legacy single name is split')
+  assert.equal(crmPatchSchema.safeParse({ namePrefix: 'Sir' }).success, false)
+  const current = { namePrefix: 'Dr', firstName: 'Andi', lastName: 'Wijaya', fullName: 'Dr Andi Wijaya' }
+  assert.deepEqual(crmNameUpdate({ status: 'active' } as never, current), {})
+  assert.deepEqual(crmNameUpdate({ firstName: null }, current), { namePrefix: 'Dr', firstName: null, lastName: 'Wijaya', fullName: 'Dr Wijaya' })
+  assert.deepEqual(crmNameUpdate({ namePrefix: 'Mr', lastName: 'Santoso' }, current), { namePrefix: 'Mr', firstName: 'Andi', lastName: 'Santoso', fullName: 'Mr Andi Santoso' })
+  assert.deepEqual(crmNameUpdate({ namePrefix: 'Ms' }, { namePrefix: null, firstName: null, lastName: null, fullName: 'Dr Pua' }), { namePrefix: 'Ms', firstName: null, lastName: 'Pua', fullName: 'Ms Pua' })
 })
 
 test('Specialty comes from the fixed list', () => {

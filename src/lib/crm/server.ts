@@ -8,8 +8,9 @@ import { requireSession } from '@/lib/admin/session'
 import { IDESIGN_CLOSED_PROGRESS } from '@/lib/idesign/orders'
 import { ORDER_TERMINAL_STATUSES } from '@/lib/orderStatus'
 import { displayFinanceTotal } from '@/lib/finance/calc'
-import { buildCrmAccess, canViewCrm, crmFieldAccess, sumByCurrency, type CrmAccess, type MoneyTotal } from './crm'
+import { buildCrmAccess, canViewCrm, crmFieldAccess, crmTagDiscount, sumByCurrency, type CrmAccess, type MoneyTotal } from './crm'
 import { crmScopeSql } from './queries'
+import { groupCrmDuplicates } from './duplicates'
 export { syncCrm } from './hooks'
 
 export async function getCrmAccess(userId: number, role: string): Promise<CrmAccess | null> {
@@ -38,6 +39,10 @@ const selection = {
   accountActive: account.isActive,
   assigned: assignedSql,
   fullName: effective(crmDoctors.fullName, account.fullName),
+  namePrefix: effective(crmDoctors.namePrefix, account.namePrefix),
+  firstName: effective(crmDoctors.firstName, account.firstName),
+  lastName: effective(crmDoctors.lastName, account.lastName),
+  duplicateOkKey: crmDoctors.duplicateOkKey,
   email: effective(crmDoctors.email, account.email),
   phone: effective(crmDoctors.phone, account.phone),
   clinicName: effective(crmDoctors.clinicName, account.clinicName),
@@ -182,6 +187,7 @@ export function serializeCrmRow(row: CrmRow, access: CrmAccess, stats: Map<numbe
   return {
     ...rest,
     hasContract: Boolean(contractUrl),
+    discount: crmTagDiscount(row.accountType),
     contractUploadedAt: row.contractUploadedAt?.toISOString() ?? null,
     tags: Array.isArray(row.tags) ? row.tags : [],
     createdAt: row.createdAt.toISOString(),
@@ -244,4 +250,25 @@ export async function resolveCrmOwner(access: CrmAccess, requested: number | und
 export function firstIssue(error: { issues: { path: (string | number)[]; message: string }[] }) {
   const issue = error.issues[0]
   return issue ? issue.message : 'Invalid input'
+}
+
+/** Superadmin duplicate review: every CRM record (with its activity count), grouped by doctor name. */
+export async function getCrmDuplicateGroups(access: CrmAccess) {
+  const rows = await getDb().select({
+    ...selection,
+    activityCount: sql<number>`(SELECT count(*) FROM crm_activities ca WHERE ca.crm_doctor_id = ${crmDoctors.id})`.mapWith(Number),
+  }).from(crmDoctors)
+    .innerJoin(owner, eq(owner.id, crmDoctors.salesId))
+    .leftJoin(account, eq(account.id, crmDoctors.doctorAccountId))
+    .where(crmScopeSql(access, 'crm_doctors'))
+  return groupCrmDuplicates(rows).map((group) => ({
+    key: group.key,
+    rows: group.rows.map(({ contractUrl, createdAt, updatedAt, contractUploadedAt, ...row }) => ({
+      ...row,
+      hasContract: Boolean(contractUrl),
+      createdAt: createdAt.toISOString(),
+      updatedAt: updatedAt.toISOString(),
+      contractUploadedAt: contractUploadedAt?.toISOString() ?? null,
+    })),
+  }))
 }

@@ -79,8 +79,8 @@ export function insertAssignedCrmQuery(filter: CrmAssignmentFilter = {}): SQL {
   }
   const extra = conditions.length ? sql` AND ${sql.join(conditions, sql` AND `)}` : sql``
   return sql`INSERT INTO crm_doctors
-      (sales_id, doctor_account_id, full_name, email, phone, clinic_name, country, city, address, status, source, created_at, updated_at)
-    SELECT a.sales_id, u.id, coalesce(nullif(trim(u.full_name), ''), u.username), nullif(u.email, ''), u.phone, u.clinic_name, u.country, u.city, u.address,
+      (sales_id, doctor_account_id, full_name, name_prefix, first_name, last_name, email, phone, clinic_name, country, city, address, status, source, created_at, updated_at)
+    SELECT a.sales_id, u.id, coalesce(nullif(trim(u.full_name), ''), u.username), u.name_prefix, u.first_name, coalesce(u.last_name, nullif(trim(u.full_name), ''), u.username), nullif(u.email, ''), u.phone, u.clinic_name, u.country, u.city, u.address,
       CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.submitted_by = u.id)
         OR EXISTS (SELECT 1 FROM idesign_orders i WHERE i.doctor_account_id = u.id) THEN 'active' ELSE 'lead' END,
       'registered', now(), now()
@@ -123,7 +123,7 @@ export function mergeCrmPairQueries(orphanId: number, keepId: number, salesId: n
   const newer = (column: string) => sql.raw(`CASE WHEN ${keepEdited} THEN coalesce(k.${column}, o.${column}) ELSE coalesce(o.${column}, k.${column}) END`)
   return [
     sql`UPDATE crm_doctors AS o SET
-        full_name = ${newer('full_name')}, email = ${newer('email')}, phone = ${newer('phone')}, clinic_name = ${newer('clinic_name')},
+        full_name = ${newer('full_name')}, name_prefix = ${newer('name_prefix')}, first_name = ${newer('first_name')}, last_name = ${newer('last_name')}, email = ${newer('email')}, phone = ${newer('phone')}, clinic_name = ${newer('clinic_name')},
         country = ${newer('country')}, city = ${newer('city')}, address = ${newer('address')}, specialty = ${newer('specialty')},
         avatar_url = ${newer('avatar_url')}, account_type = ${newer('account_type')}, next_follow_up = ${newer('next_follow_up')},
         status = CASE WHEN ${sql.raw(keepEdited)} THEN k.status ELSE o.status END,

@@ -5,6 +5,7 @@ import { adminUsers, doctorClinics } from '@/lib/db/schema'
 import { requirePortalUser } from '@/lib/admin/session'
 import { getDoctorProfile, getOrderOwnerId } from '@/lib/portal/access'
 import { normalizeActorName } from '@/lib/admin/accountIdentity'
+import { composeFullName, splitFullName } from '@/lib/personName'
 
 type ClinicInput = { id?: number; name: string; address: string }
 
@@ -26,6 +27,12 @@ function parseClinics(value: unknown): ClinicInput[] | null {
   }))
 
   return clinics.length > 0 && clinics.every((clinic) => clinic.name && clinic.address) ? clinics : null
+}
+
+/** A doctor's single "Full name" field, split into title / first / last (title defaults to Dr). */
+function doctorNameParts(fullName: string) {
+  const parts = splitFullName(fullName, 'Dr')
+  return { ...parts, fullName: composeFullName(parts) }
 }
 
 export async function GET() {
@@ -121,7 +128,8 @@ export async function PATCH(request: Request) {
     await db
       .update(adminUsers)
       .set({
-        fullName: parsedActorName.value,
+        // Keep the title / first / last parts in step with the single name field on this page.
+        ...doctorNameParts(parsedActorName.value!),
         email,
         username: email,
         phone: typeof body.phone === 'string' ? body.phone.trim() || null : null,

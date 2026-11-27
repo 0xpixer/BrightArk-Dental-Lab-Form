@@ -9,6 +9,8 @@ import { buildCrmAccess } from './crm'
 import { crmScopeSql, insertAssignedCrmQuery, linkCrmByEmailQuery } from './queries'
 import { onDoctorRegistered, onSalesAssignmentsChanged, syncCrm } from './hooks'
 import { setDoctorSales } from '../relationships/server'
+import { splitFullName, composeFullName } from '../personName'
+import { NAME_CASES } from '../personName.cases'
 
 interface CrmDbRow {
   id: number
@@ -79,9 +81,11 @@ test('CRM linking, merging and scope on isolated in-memory Postgres', async (t) 
   await t.test('a sales-added record is linked on registration by email, case-insensitively, keeping its CRM data', async () => {
     const crmId = await addCrm(repB, 'Dr Lead', 'New.Doctor@Example.test', 'trial')
     await db.query("UPDATE crm_doctors SET notes = 'met at expo' WHERE id = $1", [crmId])
-    await db.query(`INSERT INTO pending_registrations (id, email, password_hash, full_name, clinic_name, address, country, city, code_hash, expires_at)
-      VALUES ('reg', 'new.doctor@example.test', 'h', 'Dr New', 'New Clinic', 'Addr', 'Singapore', 'Singapore', 'ok', now() + interval '1 hour')`)
+    await db.query(`INSERT INTO pending_registrations (id, email, password_hash, full_name, name_prefix, first_name, last_name, clinic_name, address, country, city, code_hash, expires_at)
+      VALUES ('reg', 'new.doctor@example.test', 'h', 'Dr Mei Ling Tan', 'Dr', 'Mei Ling', 'Tan', 'New Clinic', 'Addr', 'Singapore', 'Singapore', 'ok', now() + interval '1 hour')`)
     const [created] = await run<{ id: number }>(completeRegistrationQuery('reg', 'ok'))
+    const account = (await db.query<{ name_prefix: string; first_name: string; last_name: string }>('SELECT name_prefix, first_name, last_name FROM admin_users WHERE id = $1', [created.id])).rows[0]
+    assert.deepEqual(account, { name_prefix: 'Dr', first_name: 'Mei Ling', last_name: 'Tan' }, 'sign-up name parts reach the account')
     await onDoctorRegistered(created.id, execute)
     let rows = await crmRows(repB)
     assert.equal(rows.length, 1)
@@ -178,7 +182,8 @@ test('migration 0039 back-fills the single Tag from old free-form tags', async (
   assert.ok(cut > 0, 'migration 0039 exists')
   for (const file of files.slice(0, cut)) await db.exec(await readFile(new URL(file, migrations), 'utf8'))
   const rep = (await db.query<{ id: number }>("INSERT INTO admin_users (username, role, password_hash) VALUES ('rep', 'sales', 'x') RETURNING id")).rows[0].id
-  const cases: [string, string | null][] = [['["vip", "ka"]', 'KA'], ['["Non-KA"]', 'Non-KA'], ['["OEM"]', 'OEM'], ['["distributor", "x"]', 'Distributor'], ['["vip"]', null], ['[]', null]]
+  // Later migrations run too: 0042 renames KA -> Member and Non-KA -> Regular.
+  const cases: [string, string | null][] = [['["vip", "ka"]', 'Member'], ['["Non-KA"]', 'Regular'], ['["OEM"]', 'OEM'], ['["distributor", "x"]', 'Distributor'], ['["vip"]', null], ['[]', null]]
   for (const [index, [tags]] of cases.entries()) {
     await db.query('INSERT INTO crm_doctors (sales_id, full_name, tags) VALUES ($1, $2, $3::jsonb)', [rep, `Dr ${index}`, tags])
   }
@@ -212,7 +217,7 @@ test('moving a doctor to another sales rep moves the CRM record instead of dupli
     await setDoctorSales([doctor], germain, null, { moveOrders: true }, run)
     const [original] = await rowsFor(doctor)
     assert.equal(original.sales_id, germain)
-    await db.query("UPDATE crm_doctors SET status = 'trial', notes = 'Met at IDS', avatar_url = 'https://x.public.blob.vercel-storage.com/crm-avatars/p.webp', account_type = 'KA', contract_url = 'https://x.public.blob.vercel-storage.com/crm-contracts/c.pdf' WHERE id = $1", [original.id])
+    await db.query("UPDATE crm_doctors SET status = 'trial', notes = 'Met at IDS', avatar_url = 'https://x.public.blob.vercel-storage.com/crm-avatars/p.webp', account_type = 'Member', contract_url = 'https://x.public.blob.vercel-storage.com/crm-contracts/c.pdf' WHERE id = $1", [original.id])
     await db.query("INSERT INTO crm_activities (crm_doctor_id, kind, body) VALUES ($1, 'call', 'Intro call')", [original.id])
 
     await setDoctorSales([doctor], lj, null, { moveOrders: true }, run)
@@ -222,7 +227,7 @@ test('moving a doctor to another sales rep moves the CRM record instead of dupli
     assert.equal(rows[0].sales_id, lj)
     assert.equal(rows[0].status, 'trial')
     assert.equal(rows[0].notes, 'Met at IDS')
-    assert.equal(rows[0].account_type, 'KA')
+    assert.equal(rows[0].account_type, 'Member')
     assert.ok(rows[0].avatar_url && rows[0].contract_url)
     assert.equal((await db.query('SELECT * FROM crm_activities WHERE crm_doctor_id = $1', [original.id])).rows.length, 1)
     await syncCrm(undefined, run)
@@ -265,4 +270,33 @@ test('moving a doctor to another sales rep moves the CRM record instead of dupli
     assert.equal(rows.length, 1)
     assert.equal(rows[0].sales_id, germain)
   })
+})
+
+test('migration 0042 splits existing names exactly like splitFullName and renames Tags', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const migrations = new URL('../../../drizzle/', import.meta.url)
+  const files = (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort()
+  const cut = files.findIndex((name) => name.startsWith('0042_'))
+  assert.ok(cut > 0, 'migration 0042 exists')
+  for (const file of files.slice(0, cut)) await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+  const rep = (await db.query<{ id: number }>("INSERT INTO admin_users (username, role, password_hash, full_name) VALUES ('rep', 'sales', 'x', 'Germain Tan') RETURNING id")).rows[0].id
+  for (const [index, [name]] of NAME_CASES.entries()) {
+    await db.query('INSERT INTO crm_doctors (sales_id, full_name, account_type) VALUES ($1, $2, $3)', [rep, name, ['KA', 'Non-KA', 'OEM', null][index % 4]])
+    await db.query("INSERT INTO admin_users (username, role, password_hash, full_name) VALUES ($1, 'doctor', 'x', $2)", [`doctor${index}`, name])
+  }
+  for (const file of files.slice(cut)) await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+
+  type NameRow = { full_name: string; name_prefix: string | null; first_name: string | null; last_name: string | null }
+  const crm = (await db.query<NameRow & { account_type: string | null }>('SELECT full_name, name_prefix, first_name, last_name, account_type FROM crm_doctors ORDER BY id')).rows
+  const doctors = (await db.query<NameRow>("SELECT full_name, name_prefix, first_name, last_name FROM admin_users WHERE role = 'doctor' ORDER BY id")).rows
+  for (const [index, [name, prefix, first, last]] of NAME_CASES.entries()) {
+    const expected = { name_prefix: prefix, first_name: first, last_name: last, full_name: composeFullName(splitFullName(name)) }
+    for (const actual of [crm[index], doctors[index]]) {
+      assert.deepEqual({ name_prefix: actual.name_prefix, first_name: actual.first_name, last_name: actual.last_name, full_name: actual.full_name }, expected, name)
+    }
+  }
+  assert.deepEqual(crm.slice(0, 4).map((row) => row.account_type), ['Member', 'Regular', 'OEM', null])
+  const sales = (await db.query<NameRow>('SELECT full_name, last_name FROM admin_users WHERE id = $1', [rep])).rows[0]
+  assert.deepEqual(sales, { full_name: 'Germain Tan', last_name: null }, 'sales accounts are left alone')
 })

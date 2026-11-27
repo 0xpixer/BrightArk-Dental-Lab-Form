@@ -3,11 +3,16 @@ import { isIP } from 'node:net'
 import { z } from 'zod'
 import { REGISTRATION_LINK_TTL_LABEL } from './constants'
 import { COUNTRY_OPTIONS } from '@/lib/accountLocations'
+import { composeFullName, DEFAULT_NAME_PREFIX, NAME_PREFIXES, splitFullName } from '@/lib/personName'
 
 export const registrationSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(8).max(72).refine((value) => Buffer.byteLength(value) <= 72, 'Password must be at most 72 bytes'),
-  fullName: z.string().trim().min(1).max(150),
+  namePrefix: z.enum(NAME_PREFIXES).default(DEFAULT_NAME_PREFIX),
+  firstName: z.string().trim().max(100).default(''),
+  lastName: z.string().trim().max(100).default(''),
+  /** Legacy single field (an old sign-up page still open in a browser); split when no last name is sent. */
+  fullName: z.string().trim().max(150).optional(),
   clinicName: z.string().trim().min(1).max(200),
   country: z.string().trim().min(1).max(100).refine((value) => COUNTRY_OPTIONS.includes(value), 'Select a valid country'),
   city: z.string().trim().min(1).max(120),
@@ -15,6 +20,19 @@ export const registrationSchema = z.object({
   phone: z.string().trim().max(50).default(''),
   salesReferral: z.string().trim().max(150).default(''),
   turnstileToken: z.string().min(1).max(2048),
+}).transform((input, context) => {
+  const legacy = !input.lastName && input.fullName ? splitFullName(input.fullName) : null
+  const name = legacy ?? { namePrefix: input.namePrefix, firstName: input.firstName || null, lastName: input.lastName }
+  if (!name.lastName) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Last name is required' })
+    return z.NEVER
+  }
+  const fullName = composeFullName(name)
+  if (fullName.length > 150) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Name is too long' })
+    return z.NEVER
+  }
+  return { ...input, ...name, fullName }
 })
 
 export const verificationSchema = z.object({

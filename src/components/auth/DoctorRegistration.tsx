@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { Turnstile } from './Turnstile'
 import { REGISTRATION_LINK_TTL_LABEL } from '@/lib/signup/constants'
 import { CityInput, CountrySelect } from '@/components/ui/LocationInputs'
+import { DEFAULT_NAME_PREFIX, NAME_PREFIXES } from '@/lib/personName'
 
 export function DoctorRegistration({ compact = false }: {
   compact?: boolean
 }) {
-  const [form, setForm] = useState({ fullName: '', clinicName: '', country: '', city: '', email: '', phone: '', address: '', salesReferral: '', password: '', confirmPassword: '' })
+  const [form, setForm] = useState({ namePrefix: DEFAULT_NAME_PREFIX as string, lastName: '', firstName: '', clinicName: '', country: '', city: '', email: '', phone: '', address: '', salesReferral: '', password: '', confirmPassword: '' })
   const [emailSent, setEmailSent] = useState(false)
   const [token, setToken] = useState('')
   const [challenge, setChallenge] = useState(0)
@@ -38,7 +39,16 @@ export function DoctorRegistration({ compact = false }: {
   return <form onSubmit={(event) => { event.preventDefault(); if (!busy && !emailSent) void sendLink() }} className="space-y-4">
     <fieldset disabled={busy} className="min-w-0 space-y-4">
     {!emailSent ? <>
-      <Field label="Full name" value={form.fullName} onChange={(value) => update('fullName', value)} required maxLength={150} autoComplete="name" />
+      <div className="grid gap-4 sm:grid-cols-[7rem_1fr_1fr]">
+        <label className="block text-sm font-medium text-text">
+          <span className="mb-1 block">Title *</span>
+          <select value={form.namePrefix} onChange={(event) => update('namePrefix', event.target.value)} required autoComplete="honorific-prefix" className="w-full rounded-card border border-border bg-grey-input px-3 py-2.5 text-sm outline-none focus:border-text">
+            {NAME_PREFIXES.map((prefix) => <option key={prefix} value={prefix}>{prefix}</option>)}
+          </select>
+        </label>
+        <Field label="Last name" value={form.lastName} onChange={(value) => update('lastName', value)} required maxLength={100} autoComplete="family-name" />
+        <Field label="First name" value={form.firstName} onChange={(value) => update('firstName', value)} maxLength={100} autoComplete="given-name" />
+      </div>
       <Field label="Clinic" value={form.clinicName} onChange={(value) => update('clinicName', value)} required maxLength={200} autoComplete="organization" />
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium text-text">

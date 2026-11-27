@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { composeFullName, NAME_PREFIXES, splitFullName } from '@/lib/personName'
 
 // Client-safe CRM rules (no database imports), shared by the API and the CRM table.
 
@@ -54,17 +55,23 @@ export function canChooseCrmOwner(access: CrmAccess) {
   return access.all || access.role === 'sales_director'
 }
 
-export const CRM_ACCOUNT_TYPES = ['KA', 'Non-KA', 'OEM', 'Distributor'] as const
+export const CRM_ACCOUNT_TYPES = ['Regular', 'Member', 'VIP', 'OEM', 'Distributor'] as const
 export type CrmAccountType = (typeof CRM_ACCOUNT_TYPES)[number]
 export const CRM_ACCOUNT_TYPE_STYLES: Record<CrmAccountType, string> = {
-  KA: 'border-orange-200 bg-orange-50 text-orange-800',
-  'Non-KA': 'border-neutral-200 bg-neutral-100 text-neutral-600',
+  Regular: 'border-neutral-200 bg-neutral-100 text-neutral-600',
+  Member: 'border-orange-200 bg-orange-50 text-orange-800',
+  VIP: 'border-amber-300 bg-amber-100 text-amber-900',
   OEM: 'border-indigo-200 bg-indigo-50 text-indigo-800',
   Distributor: 'border-teal-200 bg-teal-50 text-teal-800',
 }
-/** Every tag except Non-KA is a contracted relationship with a contract on file. */
+/** Every tag except Regular is a contracted relationship with a contract on file. */
 export function crmNeedsContract(accountType: string | null | undefined) {
-  return accountType === 'KA' || accountType === 'OEM' || accountType === 'Distributor'
+  return accountType === 'Member' || accountType === 'VIP' || accountType === 'OEM' || accountType === 'Distributor'
+}
+/** Discount that comes with the Tag (percent off). OEM / Distributor terms are set per contract, so none here. */
+export const CRM_TAG_DISCOUNTS: Partial<Record<CrmAccountType, number>> = { Regular: 0, Member: 30, VIP: 40 }
+export function crmTagDiscount(accountType: string | null | undefined): number | null {
+  return accountType && accountType in CRM_TAG_DISCOUNTS ? CRM_TAG_DISCOUNTS[accountType as CrmAccountType]! : null
 }
 
 export const CRM_SPECIALTIES = [
@@ -72,12 +79,13 @@ export const CRM_SPECIALTIES = [
   'Pediatric Dentistry', 'Oral & Maxillofacial Surgery', 'Implantology', 'Cosmetic Dentistry', 'Other',
 ] as const
 
-export const CRM_TEXT_FIELDS = ['fullName', 'email', 'phone', 'clinicName', 'country', 'city', 'address', 'notes'] as const
+export const CRM_NAME_FIELDS = ['namePrefix', 'firstName', 'lastName'] as const
+export const CRM_TEXT_FIELDS = ['fullName', ...CRM_NAME_FIELDS, 'email', 'phone', 'clinicName', 'country', 'city', 'address', 'notes'] as const
 export const CRM_FIELDS = [...CRM_TEXT_FIELDS, 'specialty', 'accountType', 'status', 'nextFollowUp', 'tags', 'salesId', 'avatarUrl', 'contractUrl', 'contractFileName'] as const
 export type CrmField = (typeof CRM_FIELDS)[number]
 
 /** Account-owned fields: shown from the doctor's account and locked in the CRM. */
-export const CRM_MIRRORED_FIELDS = ['fullName', 'email', 'clinicName', 'address'] as const
+export const CRM_MIRRORED_FIELDS = ['fullName', 'namePrefix', 'firstName', 'lastName', 'email', 'clinicName', 'address'] as const
 /** Safe contact fields: editing them in the CRM also updates the doctor's account. */
 export const CRM_WRITE_THROUGH_FIELDS = ['phone', 'country', 'city'] as const
 
@@ -192,6 +200,9 @@ const tags = z.union([z.array(z.string()), z.string(), z.null()]).optional().tra
 
 export const crmFieldSchemas = {
   fullName: z.string().trim().min(1, 'Name is required').max(200),
+  namePrefix: optionalChoice(NAME_PREFIXES, 'Choose a title from the list'),
+  firstName: optionalText(100),
+  lastName: z.string().trim().min(1, 'Last name is required').max(100),
   email: optionalEmail,
   phone: optionalText(60),
   clinicName: optionalText(200),
@@ -199,7 +210,7 @@ export const crmFieldSchemas = {
   city: optionalText(120),
   address: optionalText(500),
   specialty: optionalChoice(CRM_SPECIALTIES, 'Choose a specialty from the list'),
-  accountType: optionalChoice(CRM_ACCOUNT_TYPES, 'Choose KA, Non-KA, OEM or Distributor'),
+  accountType: optionalChoice(CRM_ACCOUNT_TYPES, 'Choose Regular, Member, VIP, OEM or Distributor'),
   notes: optionalText(5000),
   status: z.enum(CRM_STATUSES),
   nextFollowUp: optionalDate,
@@ -210,11 +221,40 @@ export const crmFieldSchemas = {
   contractFileName: optionalText(300),
 } satisfies Record<CrmField, z.ZodTypeAny>
 
+/** New records: give the name as prefix / first / last (a legacy single fullName is split). */
 export const crmCreateSchema = z.object({
   ...crmFieldSchemas,
+  fullName: crmFieldSchemas.fullName.optional(),
+  lastName: crmFieldSchemas.lastName.optional(),
   status: crmFieldSchemas.status.default('lead'),
   salesId: crmFieldSchemas.salesId.optional(),
+}).transform((input, context) => {
+  const legacy = !input.lastName && input.fullName ? splitFullName(input.fullName) : null
+  const name = {
+    namePrefix: legacy ? legacy.namePrefix : input.namePrefix ?? 'Dr',
+    firstName: legacy ? legacy.firstName : input.firstName ?? null,
+    lastName: legacy ? legacy.lastName : input.lastName ?? '',
+  }
+  if (!name.lastName) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Last name is required' })
+    return z.NEVER
+  }
+  return { ...input, ...name, fullName: composeFullName(name) }
 })
+
+/**
+ * Applies a patch's name parts to the current ones and recomposes the display name. Returns only the
+ * name columns to write (empty when the patch has no name change). A bare fullName is split.
+ */
+export function crmNameUpdate(patch: { fullName?: string; namePrefix?: string | null; firstName?: string | null; lastName?: string }, current: { namePrefix: string | null; firstName: string | null; lastName: string | null; fullName: string | null }) {
+  const touched = patch.namePrefix !== undefined || patch.firstName !== undefined || patch.lastName !== undefined
+  if (!touched && patch.fullName === undefined) return {}
+  const base = current.lastName ? current : { ...current, ...splitFullName(current.fullName) }
+  const next = touched
+    ? { namePrefix: patch.namePrefix !== undefined ? patch.namePrefix : base.namePrefix, firstName: patch.firstName !== undefined ? patch.firstName : base.firstName, lastName: patch.lastName ?? base.lastName ?? '' }
+    : splitFullName(patch.fullName, base.namePrefix ?? 'Dr')
+  return { ...next, fullName: composeFullName(next) }
+}
 
 export const crmPatchSchema = z.object(crmFieldSchemas).partial().strict()
 export type CrmPatch = z.infer<typeof crmPatchSchema>

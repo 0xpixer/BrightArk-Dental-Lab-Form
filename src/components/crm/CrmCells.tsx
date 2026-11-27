@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Lock, LockKeyhole, RefreshCw, RefreshCcw } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { CityInput, CountrySelect } from '@/components/ui/LocationInputs'
+import { DEFAULT_NAME_PREFIX, NAME_PREFIXES, splitFullName } from '@/lib/personName'
 import { CRM_ACCOUNT_TYPE_STYLES, CRM_ACCOUNT_TYPES, CRM_SPECIALTIES, CRM_STATUS_LABELS, CRM_STATUS_STYLES, followUpState, type CrmAccountType, type CrmStatus } from '@/lib/crm/crm'
 import {
   CRM_FIELD_INPUT_CLASS, CRM_INPUT_CLASS, formatCrmDate, formatMoney, localToday,
@@ -16,6 +17,12 @@ export const CrmApiBase = createContext('/api/crm/doctors')
 export function StatusBadge({ status }: { status: string }) {
   const style = CRM_STATUS_STYLES[status as CrmStatus] ?? 'border-border bg-bg text-text-muted'
   return <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${style}`}>{CRM_STATUS_LABELS[status as CrmStatus] ?? status}</span>
+}
+
+/** Discount that comes with the Tag: Regular 0%, Member 30%, VIP 40% off. */
+export function DiscountText({ discount }: { discount: number | null }) {
+  if (discount === null) return <span className="text-xs text-text-muted">—</span>
+  return <span className={`whitespace-nowrap text-sm ${discount > 0 ? 'font-semibold text-green-700' : 'text-text-muted'}`}>{discount}% off</span>
 }
 
 export function AccountTypeBadge({ type }: { type: string }) {
@@ -135,7 +142,13 @@ function displayValue(def: CrmFieldDef, row: CrmRow, owners: CrmOwnerOption[]): 
   }
 }
 
+function nameParts(row: CrmRow) {
+  const fallback = row.lastName ? null : splitFullName(row.fullName)
+  return { namePrefix: (fallback ?? row).namePrefix ?? DEFAULT_NAME_PREFIX, lastName: (fallback ?? row).lastName ?? '', firstName: (fallback ?? row).firstName ?? '' }
+}
+
 function toDraft(def: CrmFieldDef, row: CrmRow) {
+  if (def.kind === 'name') return JSON.stringify(nameParts(row))
   if (def.kind === 'tags') return row.tags.join(', ')
   if (def.kind === 'owner') return String(row.salesId)
   const value = row[def.key as keyof CrmRow]
@@ -143,6 +156,10 @@ function toDraft(def: CrmFieldDef, row: CrmRow) {
 }
 
 function fromDraft(def: CrmFieldDef, draft: string): CrmValue {
+  if (def.kind === 'name') {
+    const parts = JSON.parse(draft) as { namePrefix: string; lastName: string; firstName: string }
+    return { namePrefix: parts.namePrefix || DEFAULT_NAME_PREFIX, lastName: parts.lastName.trim(), firstName: parts.firstName.trim() || null }
+  }
   if (def.kind === 'tags') return [...new Set(draft.split(',').map((tag) => tag.trim()).filter(Boolean))]
   if (def.kind === 'owner') return Number(draft)
   if (def.key === 'fullName') return draft.trim()
@@ -184,7 +201,9 @@ export function EditableValue({ def, row, owners, lock, writeThrough, variant, o
     setEditing(false)
     if (next === toDraft(def, row)) return
     if (def.key === 'fullName' && !next.trim()) return
-    onSave(fromDraft(def, next))
+    const value = fromDraft(def, next)
+    if (def.kind === 'name' && !(value as { lastName: string }).lastName) return
+    onSave(value)
   }
   function cancel() {
     committed.current = true
@@ -198,7 +217,20 @@ export function EditableValue({ def, row, owners, lock, writeThrough, variant, o
   if (editing) {
     const common = { autoFocus: true, 'aria-label': def.label, onKeyDown: keys }
     let input: ReactNode
-    if (def.kind === 'status') {
+    if (def.kind === 'name') {
+      const parts = JSON.parse(draft) as { namePrefix: string; lastName: string; firstName: string }
+      const set = (key: keyof typeof parts) => (value: string) => setDraft(JSON.stringify({ ...parts, [key]: value }))
+      // One editor for the three parts; it saves when focus leaves the group (or on Enter).
+      input = (
+        <div className="grid min-w-[13rem] grid-cols-[4.5rem_1fr] gap-1" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) commit() }}>
+          <select aria-label="Title" value={parts.namePrefix} onChange={(event) => set('namePrefix')(event.target.value)} onKeyDown={keys} className={inputClass}>
+            {NAME_PREFIXES.map((prefix) => <option key={prefix} value={prefix}>{prefix}</option>)}
+          </select>
+          <input aria-label="Last name" placeholder="Last name" value={parts.lastName} onChange={(event) => set('lastName')(event.target.value)} onKeyDown={keys} maxLength={100} className={inputClass} />
+          <input aria-label="First name" placeholder="First name" value={parts.firstName} onChange={(event) => set('firstName')(event.target.value)} onKeyDown={keys} maxLength={100} className={`${inputClass} col-span-2`} />
+        </div>
+      )
+    } else if (def.kind === 'status') {
       input = <select {...common} value={draft} onChange={(event) => commit(event.target.value)} onBlur={() => commit()} className={inputClass}>{Object.entries(CRM_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
     } else if (def.kind === 'accountType' || def.kind === 'specialty') {
       input = <ChoiceSelect autoFocus value={draft} options={def.kind === 'accountType' ? CRM_ACCOUNT_TYPES : CRM_SPECIALTIES} label={def.label} onPick={(value) => commit(value)} onKeyDown={keys} onBlur={() => commit()} className={inputClass} />

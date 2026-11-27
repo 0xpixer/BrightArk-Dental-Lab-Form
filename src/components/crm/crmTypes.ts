@@ -18,6 +18,10 @@ export interface CrmRow {
   address: string | null
   specialty: string | null
   avatarUrl: string | null
+  namePrefix: string | null
+  firstName: string | null
+  lastName: string | null
+  discount: number | null
   accountType: string | null
   hasContract: boolean
   contractFileName: string | null
@@ -39,14 +43,14 @@ export interface CrmOptions { statuses: string[]; countries: string[]; owners: C
 
 export interface CrmViewer { userId: number; role: string; canChooseOwner: boolean }
 
-export type CrmValue = string | string[] | number | null
+export type CrmValue = string | string[] | number | null | { namePrefix: string; lastName: string; firstName: string | null }
 
-export type CrmFieldKind = 'text' | 'email' | 'tel' | 'country' | 'city' | 'status' | 'date' | 'tags' | 'textarea' | 'owner' | 'accountType' | 'specialty'
+export type CrmFieldKind = 'text' | 'email' | 'tel' | 'country' | 'city' | 'status' | 'date' | 'tags' | 'textarea' | 'owner' | 'accountType' | 'specialty' | 'name'
 
 export interface CrmFieldDef { key: CrmField; label: string; kind: CrmFieldKind; width: string; placeholder?: string }
 
 export const CRM_FIELD_DEFS: CrmFieldDef[] = [
-  { key: 'fullName', label: 'Doctor', kind: 'text', width: 'w-48', placeholder: 'Doctor name' },
+  { key: 'fullName', label: 'Doctor', kind: 'name', width: 'w-64' },
   { key: 'status', label: 'Status', kind: 'status', width: 'w-32' },
   { key: 'nextFollowUp', label: 'Next follow-up', kind: 'date', width: 'w-36' },
   { key: 'email', label: 'Email', kind: 'email', width: 'w-56', placeholder: 'name@clinic.com' },

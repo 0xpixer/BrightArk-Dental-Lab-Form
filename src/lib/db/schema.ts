@@ -19,6 +19,10 @@ export const adminUsers = pgTable('admin_users', {
   username: text('username').notNull().unique(),
   email: text('email').unique(),
   fullName: text('full_name'),
+  /** Title / first / last name (doctors); full_name stays the composed display name. */
+  namePrefix: text('name_prefix'),
+  firstName: text('first_name'),
+  lastName: text('last_name'),
   clinicName: text('clinic_name'),
   phone: text('phone'),
   address: text('address'),
@@ -42,6 +46,9 @@ export const pendingRegistrations = pgTable('pending_registrations', {
   email: text('email').notNull(),
   passwordHash: text('password_hash').notNull(),
   fullName: text('full_name').notNull(),
+  namePrefix: text('name_prefix'),
+  firstName: text('first_name'),
+  lastName: text('last_name'),
   clinicName: text('clinic_name').notNull(),
   address: text('address').notNull(),
   phone: text('phone'),
@@ -401,7 +408,13 @@ export const crmDoctors = pgTable('crm_doctors', {
   id: serial('id').primaryKey(),
   salesId: integer('sales_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
   doctorAccountId: integer('doctor_account_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  /** Composed from name_prefix + first_name + last_name. */
   fullName: text('full_name').notNull(),
+  namePrefix: text('name_prefix'),
+  firstName: text('first_name'),
+  lastName: text('last_name'),
+  /** Name key a Superadmin confirmed is not a duplicate group (hides the hint until the name changes). */
+  duplicateOkKey: text('duplicate_ok_key'),
   email: text('email'),
   phone: text('phone'),
   clinicName: text('clinic_name'),
@@ -410,7 +423,7 @@ export const crmDoctors = pgTable('crm_doctors', {
   address: text('address'),
   specialty: text('specialty'),
   avatarUrl: text('avatar_url'),
-  /** KA | Non-KA | OEM | Distributor (shown as "Tag"). */
+  /** Member | Regular | VIP | OEM | Distributor (shown as "Tag"). */
   accountType: text('account_type'),
   contractUrl: text('contract_url'),
   contractFileName: text('contract_file_name'),

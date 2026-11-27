@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
-import { adminUsers, crmDoctors } from '@/lib/db/schema'
-import { canChooseCrmOwner, crmFieldAccess, crmPatchSchema, lockedFieldsInPatch } from '@/lib/crm/crm'
+import { adminUsers, crmDoctors, salesDoctorAssignments } from '@/lib/db/schema'
+import { canChooseCrmOwner, crmFieldAccess, crmNameUpdate, crmPatchSchema, lockedFieldsInPatch } from '@/lib/crm/crm'
 import { linkCrmByEmailQuery } from '@/lib/crm/queries'
 import { setDoctorSales } from '@/lib/relationships/server'
 import { firstIssue, getCrmDoctor, isUniqueViolation, requireCrmAccess, resolveCrmOwner, serializeCrmRows } from '@/lib/crm/server'
 
 const FIELD_LABELS: Record<string, string> = {
-  fullName: 'Name', email: 'Email', clinicName: 'Clinic', address: 'Address', salesId: 'Sales rep',
+  fullName: 'Name', namePrefix: 'Name', firstName: 'Name', lastName: 'Name', email: 'Email', clinicName: 'Clinic', address: 'Address', salesId: 'Sales rep',
 }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
@@ -48,8 +48,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const contractStamp = patch.contractUrl !== undefined
       ? { contractUploadedAt: patch.contractUrl ? new Date() : null, contractFileName: patch.contractUrl ? patch.contractFileName ?? null : null }
       : {}
-    const { salesId: requestedSalesId, ...fields } = patch
-    const values = reassignDoctor ? fields : { ...fields, ...(requestedSalesId !== undefined ? { salesId: requestedSalesId } : {}) }
+    const { salesId: requestedSalesId, fullName: _fullName, namePrefix: _prefix, firstName: _first, lastName: _last, ...fields } = patch
+    // Name parts are always written together with the recomposed display name.
+    const name = crmNameUpdate(patch, row)
+    const values = { ...fields, ...name, ...(!reassignDoctor && requestedSalesId !== undefined ? { salesId: requestedSalesId } : {}) }
     await db.update(crmDoctors).set({ ...values, ...contractStamp, updatedAt: new Date() }).where(eq(crmDoctors.id, id))
   } catch (updateError) {
     if (isUniqueViolation(updateError)) {
@@ -77,16 +79,23 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   return NextResponse.json({ row: serialized })
 }
 
-export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
+export async function DELETE(request: Request, { params }: { params: { id: string } }) {
   const { access, error } = await requireCrmAccess()
   if (error) return error
   const id = Number(params.id)
   if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: 'Invalid record' }, { status: 400 })
   const row = await getCrmDoctor(access, id)
   if (!row) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
-  if (row.doctorAccountId && row.assigned) {
+  // Superadmin removing a duplicate of an assigned doctor also ends that rep's assignment; otherwise the
+  // CRM sync would simply re-create the record.
+  const unassign = access.all && new URL(request.url).searchParams.get('unassign') === '1'
+  if (row.doctorAccountId && row.assigned && !unassign) {
     return NextResponse.json({ error: 'Doctors assigned to this sales rep stay in the CRM. Set the status to Inactive instead.' }, { status: 409 })
   }
-  await getDb().delete(crmDoctors).where(eq(crmDoctors.id, id))
+  const db = getDb()
+  if (row.doctorAccountId && row.assigned && unassign) {
+    await db.delete(salesDoctorAssignments).where(and(eq(salesDoctorAssignments.salesId, row.salesId), eq(salesDoctorAssignments.doctorId, row.doctorAccountId)))
+  }
+  await db.delete(crmDoctors).where(eq(crmDoctors.id, id))
   return NextResponse.json({ success: true })
 }
