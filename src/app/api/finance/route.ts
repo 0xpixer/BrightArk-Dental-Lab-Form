@@ -16,6 +16,8 @@ import {
   serializeFinanceRow,
 } from '@/lib/finance/server'
 import { financeLockError } from '@/lib/finance/accessServer'
+import { parseFinanceListFilters } from '@/lib/overview/links'
+import { financeListConditions } from '@/lib/overview/listConditions'
 
 export async function GET(request: Request) {
   const { session, error } = await requireSession()
@@ -54,6 +56,8 @@ export async function GET(request: Request) {
   if (category) conditions.push(eq(idesignOrders.category, category))
   if (status) conditions.push(eq(idesignOrders.paymentStatus, status))
   if (overdueOnly) conditions.push(financeOverdueCondition(overdueDays, today))
+  // Overview links add date ranges and doctor / sales / country filters.
+  conditions.push(...financeListConditions(parseFinanceListFilters(searchParams)))
   if (search) {
     const pattern = `%${search}%`
     conditions.push(or(

@@ -1,7 +1,8 @@
 import { IDESIGN_CLOSED_PROGRESS as CLOSED_PROGRESS_LIST, IDESIGN_CATEGORIES, IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
 import { displayFinanceTotal, isFinanceOverdue } from '@/lib/finance/calc'
 import { isOrderStatusOverdue, isTerminalOrderStatus } from '@/lib/orderStatus'
-import { buildMonthlyTrend, monthKey, type CurrencyAmount } from './partner'
+import { buildMonthlyTrend, type CurrencyAmount } from './partner'
+import { defaultPeriod, inPeriod, periodTarget, previousPeriod, type OverviewPeriod } from './period'
 
 const CLOSED_PROGRESS = new Set<string>(CLOSED_PROGRESS_LIST)
 
@@ -80,9 +81,13 @@ function queue(key: string, rows: AdminCaseInput[], now: Date): AdminQueue {
 
 export interface SalesAccountInput { id: number; name: string }
 
-export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts: SalesAccountInput[], targets: Record<number, number>, now = new Date(), payments: AdminPaymentInput[] = []) {
-  const thisMonth = monthKey(now)
-  const lastMonth = monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)))
+/**
+ * The period (default: this month) drives the New / Submitted / Approved counts, targets and leaderboards.
+ * Active and To approve are counts right now, limited to cases that existed by the end of the period.
+ * Queues, the pipeline and the 6-month volume chart are not period based.
+ */
+export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts: SalesAccountInput[], targets: Record<number, number>, now = new Date(), payments: AdminPaymentInput[] = [], period: OverviewPeriod = defaultPeriod(now)) {
+  const previous = previousPeriod(period, now)
   const age = (row: AdminCaseInput) => daysSince(row.updatedAt, now)
   const pipeline = Object.fromEntries(IDESIGN_PROGRESS_OPTIONS.map((status) => [status, 0])) as Record<string, number>
   for (const row of cases) pipeline[row.latestProgress] = (pipeline[row.latestProgress] ?? 0) + 1
@@ -111,11 +116,11 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
     paid: series(payments.map((row) => ({ date: row.paidOn, category: row.category }))),
   }
 
-  const isNew = (row: AdminCaseInput) => row.createdOn.startsWith(thisMonth)
+  const isNew = (row: AdminCaseInput) => inPeriod(row.createdOn, period)
   const salesRows = salesAccounts.map((account) => {
     const own = cases.filter((row) => row.salesAccountId === account.id)
     const actual = own.filter(isNew).length
-    const target = targets[account.id] ?? 0
+    const target = periodTarget(targets[account.id] ?? 0, period)
     return { id: account.id, name: account.name, newThisMonth: actual, active: own.filter((row) => !CLOSED_PROGRESS.has(row.latestProgress)).length, target, percent: target ? Math.round(actual / target * 100) : null }
   }).sort((left, right) => right.newThisMonth - left.newThisMonth || right.active - left.active || left.name.localeCompare(right.name))
 
@@ -135,16 +140,21 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
 
   const totalTarget = salesRows.reduce((sum, row) => sum + row.target, 0)
   const newThisMonth = cases.filter(isNew).length
+  const existing = cases.filter((row) => row.createdOn.slice(0, 10) <= period.end)
+  const isSubmitted = (row: AdminCaseInput) => row.latestProgress !== 'Entering Info'
   return {
     totals: {
-      all: cases.length,
-      active: open.length,
+      all: existing.length,
+      active: existing.filter((row) => !CLOSED_PROGRESS.has(row.latestProgress)).length,
+      // Field names say "month" for history; they hold the selected period and the one before it.
       newThisMonth,
-      newLastMonth: cases.filter((row) => row.createdOn.startsWith(lastMonth)).length,
-      approvedThisMonth: cases.filter((row) => row.approvedOn?.startsWith(thisMonth)).length,
-      approvedLastMonth: cases.filter((row) => row.approvedOn?.startsWith(lastMonth)).length,
-      awaitingApproval: pipeline['Awaiting Approval'] ?? 0,
-      inDesign: pipeline['Lab Designing'] ?? 0,
+      newLastMonth: cases.filter((row) => inPeriod(row.createdOn, previous)).length,
+      submitted: cases.filter((row) => isNew(row) && isSubmitted(row)).length,
+      submittedPrevious: cases.filter((row) => inPeriod(row.createdOn, previous) && isSubmitted(row)).length,
+      approvedThisMonth: cases.filter((row) => inPeriod(row.approvedOn, period)).length,
+      approvedLastMonth: cases.filter((row) => inPeriod(row.approvedOn, previous)).length,
+      awaitingApproval: existing.filter((row) => row.latestProgress === 'Awaiting Approval').length,
+      inDesign: existing.filter((row) => row.latestProgress === 'Lab Designing').length,
     },
     pipeline,
     queues,
@@ -165,6 +175,8 @@ export interface AdminFinanceInput {
   discount: string | null
   totalAmount: string | null
   currency: string | null
+  /** Needed for period-based totals. */
+  paymentDate?: string | null
 }
 
 function sumByCurrency(rows: AdminFinanceInput[]): CurrencyAmount[] {
@@ -178,14 +190,20 @@ function sumByCurrency(rows: AdminFinanceInput[]): CurrencyAmount[] {
   return [...totals.entries()].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((left, right) => right.amount - left.amount)
 }
 
-/** Invoiced = Unpaid + Paid rows; Free and not-yet-invoiced rows are left out of money totals. */
-export function buildAdminFinance(rows: AdminFinanceInput[], overdueDays: number, today = new Date().toISOString().slice(0, 10)) {
-  const paid = rows.filter((row) => row.paymentStatus === 'Paid')
-  const unpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
-  const overdue = unpaid.filter((row) => isFinanceOverdue(row, overdueDays, today))
+/**
+ * Invoiced = Unpaid + Paid rows; Free and not-yet-invoiced rows are left out of money totals.
+ * With a period, as on the Finance page: Invoiced and Unpaid by invoice date, Paid by payment date.
+ * Overdue and Not invoiced are always counts right now.
+ */
+export function buildAdminFinance(rows: AdminFinanceInput[], overdueDays: number, today = new Date().toISOString().slice(0, 10), period?: OverviewPeriod) {
+  const allUnpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
+  const paid = rows.filter((row) => row.paymentStatus === 'Paid' && (!period || inPeriod(row.paymentDate, period)))
+  const unpaid = allUnpaid.filter((row) => !period || inPeriod(row.invoiceDate, period))
+  const invoicedPaid = period ? rows.filter((row) => row.paymentStatus === 'Paid' && inPeriod(row.invoiceDate, period)) : paid
+  const overdue = allUnpaid.filter((row) => isFinanceOverdue(row, overdueDays, today))
   return {
-    counts: { invoiced: paid.length + unpaid.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length, notInvoiced: rows.filter((row) => row.paymentStatus === 'Invoice not issue').length },
-    invoiced: sumByCurrency([...paid, ...unpaid]),
+    counts: { invoiced: invoicedPaid.length + unpaid.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length, notInvoiced: rows.filter((row) => row.paymentStatus === 'Invoice not issue').length },
+    invoiced: sumByCurrency([...invoicedPaid, ...unpaid]),
     paid: sumByCurrency(paid),
     unpaid: sumByCurrency(unpaid),
     overdue: sumByCurrency(overdue),
@@ -215,14 +233,13 @@ function labQueue(key: string, rows: AdminLabOrderInput[], now: Date) {
   return { key, count: items.length, items: items.slice(0, QUEUE_LIMIT) }
 }
 
-export function buildAdminLabOverview(rows: AdminLabOrderInput[], salesAccounts: SalesAccountInput[], now = new Date()) {
-  const thisMonth = monthKey(now)
+export function buildAdminLabOverview(rows: AdminLabOrderInput[], salesAccounts: SalesAccountInput[], now = new Date(), period: OverviewPeriod = defaultPeriod(now)) {
   const queues = [
     labQueue('pending', rows.filter((row) => row.status === 'pending' && daysSince(row.statusUpdatedAt, now) >= ADMIN_QUEUE_THRESHOLDS.labPendingDays), now),
     labQueue('overdue', rows.filter((row) => row.status !== 'pending' && isOrderStatusOverdue(row.status, row.statusUpdatedAt, now)), now),
     labQueue('redo', rows.filter((row) => row.status === 'redo'), now),
   ]
-  const isNew = (row: AdminLabOrderInput) => row.createdAt.startsWith(thisMonth)
+  const isNew = (row: AdminLabOrderInput) => inPeriod(row.createdAt, period)
   const active = (row: AdminLabOrderInput) => !isTerminalOrderStatus(row.status)
 
   const doctorMap = new Map<string, { id: number | null; name: string; newThisMonth: number; active: number }>()
@@ -243,8 +260,45 @@ export function buildAdminLabOverview(rows: AdminLabOrderInput[], salesAccounts:
   return {
     queues,
     newThisMonth: rows.filter(isNew).length,
-    newLastMonth: rows.filter((row) => row.createdAt.startsWith(monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))))).length,
+    newLastMonth: rows.filter((row) => inPeriod(row.createdAt, previousPeriod(period, now))).length,
     doctorLeaderboard: [...doctorMap.values()].filter((row) => row.newThisMonth > 0 || row.active > 0).sort((left, right) => right.newThisMonth - left.newThisMonth || right.active - left.active || left.name.localeCompare(right.name)).slice(0, LEADERBOARD_LIMIT),
     salesLeaderboard: salesLeaderboard.slice(0, LEADERBOARD_LIMIT),
   }
+}
+
+export interface AdminDeviceRowInput extends AdminFinanceInput {
+  category: string
+  purchasedProducts: string | null
+}
+
+/**
+ * Devices & Services: every finance category outside Clear Aligners and Dental Lab, split by category and
+ * by product. Counts are invoices issued in the period (the Invoiced tile); Paid is money received in the period.
+ */
+export function buildDevicesOverview(rows: AdminDeviceRowInput[], period: OverviewPeriod) {
+  const invoiced = rows.filter((row) => (row.paymentStatus === 'Paid' || row.paymentStatus === 'Unpaid') && inPeriod(row.invoiceDate, period))
+  const paid = rows.filter((row) => row.paymentStatus === 'Paid' && inPeriod(row.paymentDate, period))
+  const byCategory = [...new Set([...invoiced, ...paid].map((row) => row.category))].sort().map((category) => ({
+    category,
+    invoicedCount: invoiced.filter((row) => row.category === category).length,
+    invoiced: sumByCurrency(invoiced.filter((row) => row.category === category)),
+    paidCount: paid.filter((row) => row.category === category).length,
+    paid: sumByCurrency(paid.filter((row) => row.category === category)),
+  }))
+  const products = new Map<string, number>()
+  for (const row of invoiced) {
+    const label = row.purchasedProducts?.trim() || 'Not specified'
+    products.set(label, (products.get(label) ?? 0) + 1)
+  }
+  return {
+    byCategory,
+    products: [...products.entries()].map(([label, count]) => ({ label, count })).sort((left, right) => right.count - left.count || left.label.localeCompare(right.label)).slice(0, LEADERBOARD_LIMIT),
+  }
+}
+
+export interface RegisteredDoctorInput { id: number; name: string; clinicName: string | null; country: string | null; salesName: string | null; createdAt: string }
+
+/** Doctor accounts created in the period, newest first. */
+export function registeredDoctors(rows: RegisteredDoctorInput[], period: OverviewPeriod) {
+  return rows.filter((row) => inPeriod(row.createdAt, period)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))
 }

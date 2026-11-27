@@ -250,17 +250,19 @@ export function ViewAll({ href, label = 'View all' }: { href: string; label?: st
   return <Link href={href} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-card px-2 text-xs font-semibold text-text-muted transition-colors hover:bg-bg hover:text-text">{label}<MorphIcon icon={ChevronRight} className="h-3.5 w-3.5" /></Link>
 }
 
-export function KpiCard({ label, value, hint, icon, href, accent = false, loading }: { label: string; value: ReactNode; hint?: ReactNode; icon: IconNode; href: string; accent?: boolean; loading: boolean }) {
-  return (
-    <Link href={href} className={`group relative flex min-w-0 flex-col overflow-hidden rounded-card border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-text/10 ${accent ? 'border-[#f6b978] bg-[#fff7ed]' : 'border-border bg-surface hover:border-neutral-300'}`}>
+export function KpiCard({ label, value, hint, icon, href, onClick, accent = false, loading }: { label: string; value: ReactNode; hint?: ReactNode; icon: IconNode; href?: string; onClick?: () => void; accent?: boolean; loading: boolean }) {
+  const className = `group relative flex min-w-0 flex-col overflow-hidden rounded-card border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-text/10 ${accent ? 'border-[#f6b978] bg-[#fff7ed]' : 'border-border bg-surface hover:border-neutral-300'}`
+  const body = <>
       <div className="flex items-center justify-between gap-2">
         <p className="truncate text-xs font-medium text-text-muted">{label}</p>
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${accent ? 'bg-primary text-white' : 'bg-bg text-text'}`}><MorphIcon icon={icon} className="h-3.5 w-3.5" /></span>
       </div>
       <p className="mt-3 truncate text-[26px] font-semibold leading-none tabular-nums text-text">{loading ? <span className="inline-block h-6 w-12 animate-pulse rounded bg-border align-middle" /> : value}</p>
       {hint && <p className="mt-2 truncate text-[11px] text-text-muted">{loading ? ' ' : hint}</p>}
-    </Link>
-  )
+    </>
+  return onClick || !href
+    ? <button type="button" onClick={onClick} className={className}>{body}</button>
+    : <Link href={href} className={className}>{body}</Link>
 }
 
 export function EmptyState({ icon, title, body }: { icon: IconNode; title: string; body: string }) {

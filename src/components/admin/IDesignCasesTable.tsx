@@ -12,6 +12,7 @@ import { getIDesignPlanApprovalState } from '@/lib/idesign/approval'
 import { IDESIGN_VIEW_BUTTON_CLASS, IDesignPlanReviewPanel } from '@/components/idesign/IDesignTreatmentPlans'
 import { IDesignPatientAvatar } from '@/components/idesign/IDesignPatientAvatar'
 import HScroll from '@/components/ui/HScroll'
+import { caseListHref, describeListFilters, LIST_FILTER_KEYS, parseCaseListFilters, type CaseListFilters } from '@/lib/overview/links'
 
 interface CaseRow {
   id: number
@@ -48,17 +49,28 @@ export function IDesignCasesTable() {
   const detailBase = pathname.startsWith('/portal') ? '/portal/idesign/orders' : '/admin/idesign/orders'
   const [cases, setCases] = useState<CaseRow[]>([])
   const [search, setSearch] = useState('')
-  // Stage filter from overview links (?progress=Awaiting Approval). undefined until the URL is read.
-  const [progress, setProgress] = useState<string | null | undefined>(undefined)
+  // Filters from overview links (?progress=Awaiting Approval&createdFrom=…). undefined until the URL is read.
+  const [linkFilters, setLinkFilters] = useState<CaseListFilters | undefined>(undefined)
+  const [filterNames, setFilterNames] = useState<{ doctor?: string | null; sales?: string | null }>({})
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get('progress')
-    setProgress(value && (IDESIGN_PROGRESS_OPTIONS as readonly string[]).includes(value) ? value : null)
+    const parsed = parseCaseListFilters(new URLSearchParams(window.location.search))
+    if (parsed.progress && !(IDESIGN_PROGRESS_OPTIONS as readonly string[]).includes(parsed.progress)) parsed.progress = undefined
+    setLinkFilters(parsed)
   }, [])
+  const progress = linkFilters?.progress ?? null
+  const otherChips = linkFilters ? describeListFilters({ ...linkFilters, progress: undefined }, filterNames) : []
   const clearProgress = () => {
     const url = new URL(window.location.href)
     url.searchParams.delete('progress')
     window.history.replaceState(null, '', url)
-    setProgress(null)
+    setLinkFilters((current) => ({ ...current, progress: undefined }))
+    setPage(1)
+  }
+  const clearLinkFilters = () => {
+    const url = new URL(window.location.href)
+    for (const key of LIST_FILTER_KEYS) url.searchParams.delete(key)
+    window.history.replaceState(null, '', url)
+    setLinkFilters({})
     setPage(1)
   }
   const [page, setPage] = useState(1)
@@ -85,7 +97,7 @@ export function IDesignCasesTable() {
     try {
       const params = new URLSearchParams({ page: String(page), limit: '20' })
       if (search) params.set('search', search)
-      if (progress) params.set('progress', progress)
+      if (linkFilters) new URLSearchParams(caseListHref('', linkFilters).replace(/^\?/, '')).forEach((value, key) => params.set(key, value))
       const response = await fetch(`/api/idesign/cases?${params}`, { cache: 'no-store' })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Unable to load clear aligner orders')
@@ -99,12 +111,13 @@ export function IDesignCasesTable() {
       setAssignableAccounts(payload.options?.assignableAccounts ?? [])
       setCanEditUpdateTime(Boolean(payload.permissions?.canEditUpdateTime))
       setCanManageSchedule(Boolean(payload.permissions?.canManageSchedule))
+      setFilterNames(payload.filterNames ?? {})
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load clear aligner orders')
     } finally { setLoading(false) }
-  }, [page, search, progress])
+  }, [page, search, linkFilters])
 
-  useEffect(() => { if (progress === undefined) return; const timer = setTimeout(load, search ? 250 : 0); return () => clearTimeout(timer) }, [load, search, progress])
+  useEffect(() => { if (linkFilters === undefined) return; const timer = setTimeout(load, search ? 250 : 0); return () => clearTimeout(timer) }, [load, search, linkFilters])
 
   const assignOrder = async (doctorAccountId: number | null, salesAccountId: number | null) => {
     if (!assignmentCase) return
@@ -140,7 +153,7 @@ export function IDesignCasesTable() {
   }
 
   return <section className="space-y-4">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div className="shrink-0"><h1 className="text-xl font-semibold text-text">Clear Aligners</h1><p className="mt-1 text-sm text-text-muted">{loading ? 'Loading orders...' : `${total} clear aligner order${total === 1 ? '' : 's'}`}</p>{progress && <button type="button" onClick={clearProgress} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-text bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700">Stage: {progress}<MorphIcon icon={X} className="h-3.5 w-3.5" /><span className="sr-only">Clear stage filter</span></button>}</div><div className="flex items-center gap-2"><label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none"><span className="sr-only">Search clear aligner orders</span><span className="pointer-events-none absolute left-3 top-3"><MorphIcon icon={Search} className="h-4 w-4 text-text-muted" /></span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search patient or order number" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" /></label><IDesignNotifications />{canCreateCases && <Link href={newHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />New Order</Link>}</div></header>
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div className="shrink-0"><h1 className="text-xl font-semibold text-text">Clear Aligners</h1><p className="mt-1 text-sm text-text-muted">{loading ? 'Loading orders...' : `${total} clear aligner order${total === 1 ? '' : 's'}`}</p>{progress && <button type="button" onClick={clearProgress} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-text bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700">Stage: {progress}<MorphIcon icon={X} className="h-3.5 w-3.5" /><span className="sr-only">Clear stage filter</span></button>}{otherChips.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5">{otherChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-text">{chip}</span>)}<button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear filters<MorphIcon icon={X} className="h-3.5 w-3.5" /></button></div>}</div><div className="flex items-center gap-2"><label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none"><span className="sr-only">Search clear aligner orders</span><span className="pointer-events-none absolute left-3 top-3"><MorphIcon icon={Search} className="h-4 w-4 text-text-muted" /></span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search patient or order number" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" /></label><IDesignNotifications />{canCreateCases && <Link href={newHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />New Order</Link>}</div></header>
         {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
     <CasesTable cases={cases} loading={loading} detailBase={detailBase} canApprovePlans={canApprovePlans} canAssignOrders={canAssignOrders} canEditUpdateTime={canEditUpdateTime} canManageSchedule={canManageSchedule} expandedScheduleId={expandedScheduleId} setExpandedScheduleId={setExpandedScheduleId} expandedPlanId={expandedPlanId} setExpandedPlanId={setExpandedPlanId} setAssignmentCase={setAssignmentCase} reload={load} setError={setError} page={page} totalPages={totalPages} setPage={setPage} />
     {salesConflict && <SalesConflictDialog conflict={salesConflict} currentSalesName={assignableAccounts.find((account) => account.id === salesConflict.currentSalesId)?.name ?? 'another sales rep'} saving={assigning} onKeep={() => setSalesConflict(null)} onConfirm={() => void makeDefaultSales(salesConflict)} />}

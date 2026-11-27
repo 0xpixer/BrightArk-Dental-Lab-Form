@@ -7,6 +7,8 @@ import { redactOrderForLabAdmin } from '@/lib/admin/orderVisibility'
 import { hasUnreadOrderMessage } from '@/lib/orderUnread'
 import { normalizeOrderStatusFilters, ORDER_STATUS_DUE_MS, ORDER_TERMINAL_STATUSES } from '@/lib/orderStatus'
 import { getDashboardOrderAccessCondition } from '@/lib/sales/access'
+import { parseLabListFilters } from '@/lib/overview/links'
+import { labListConditions } from '@/lib/overview/listConditions'
 
 export async function GET(request: Request) {
   const { session, error } = await requireDashboardUser()
@@ -34,6 +36,7 @@ export async function GET(request: Request) {
       : eq(orders.status, status))
     conditions.push(or(...statusConditions)!)
   }
+  conditions.push(...labListConditions(parseLabListFilters(searchParams)))
   if (search) {
     const pattern = `%${search}%`
     conditions.push(

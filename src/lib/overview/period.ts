@@ -1,0 +1,116 @@
+// Overview period filter: a calendar month or a Monday-to-Sunday week, in UTC dates (YYYY-MM-DD),
+// matching how the overview already buckets cases by month. Pure and client-safe.
+
+export type PeriodKind = 'month' | 'week'
+
+export interface OverviewPeriod {
+  /** URL value: "month:2026-11" or "week:2026-11-23" (the Monday). */
+  value: string
+  kind: PeriodKind
+  /** First day, inclusive. */
+  start: string
+  /** Last day, inclusive. */
+  end: string
+  label: string
+}
+
+const DAY = 86_400_000
+
+const iso = (date: Date) => date.toISOString().slice(0, 10)
+const utcDate = (value: string) => new Date(`${value}T00:00:00Z`)
+
+function mondayOf(date: Date) {
+  const day = date.getUTCDay() || 7
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - (day - 1)))
+}
+
+function monthPeriod(year: number, month: number): Omit<OverviewPeriod, 'label'> {
+  const first = new Date(Date.UTC(year, month, 1))
+  const last = new Date(Date.UTC(year, month + 1, 0))
+  return { value: `month:${iso(first).slice(0, 7)}`, kind: 'month', start: iso(first), end: iso(last) }
+}
+
+function weekPeriod(monday: Date): Omit<OverviewPeriod, 'label'> {
+  return { value: `week:${iso(monday)}`, kind: 'week', start: iso(monday), end: iso(new Date(monday.getTime() + 6 * DAY)) }
+}
+
+function shortDay(value: string) {
+  return utcDate(value).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+function withLabel(period: Omit<OverviewPeriod, 'label'>, now: Date): OverviewPeriod {
+  if (period.kind === 'month') {
+    const current = monthPeriod(now.getUTCFullYear(), now.getUTCMonth()).value
+    const last = monthPeriod(now.getUTCFullYear(), now.getUTCMonth() - 1).value
+    const name = utcDate(period.start).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+    return { ...period, label: period.value === current ? `This month (${name})` : period.value === last ? `Last month (${name})` : name }
+  }
+  const thisWeek = weekPeriod(mondayOf(now)).value
+  const lastWeek = weekPeriod(new Date(mondayOf(now).getTime() - 7 * DAY)).value
+  const range = `${shortDay(period.start)} – ${shortDay(period.end)}`
+  return { ...period, label: period.value === thisWeek ? `This week (${range})` : period.value === lastWeek ? `Last week (${range})` : range }
+}
+
+export function defaultPeriod(now = new Date()): OverviewPeriod {
+  return withLabel(monthPeriod(now.getUTCFullYear(), now.getUTCMonth()), now)
+}
+
+/** Reads a URL value; anything malformed or in the future falls back to this month. */
+export function parsePeriod(value: string | null | undefined, now = new Date()): OverviewPeriod {
+  const month = /^month:(\d{4})-(\d{2})$/.exec(value ?? '')
+  if (month) {
+    const period = monthPeriod(Number(month[1]), Number(month[2]) - 1)
+    if (period.value === value && period.start <= iso(now)) return withLabel(period, now)
+  }
+  const week = /^week:(\d{4}-\d{2}-\d{2})$/.exec(value ?? '')
+  if (week) {
+    const date = utcDate(week[1])
+    if (!Number.isNaN(date.getTime()) && iso(date) === week[1] && date.getUTCDay() === 1 && week[1] <= iso(now)) return withLabel(weekPeriod(date), now)
+  }
+  return defaultPeriod(now)
+}
+
+/** The same length of time just before this period, for "vs last month / week" deltas. */
+export function previousPeriod(period: OverviewPeriod, now = new Date()): OverviewPeriod {
+  const start = utcDate(period.start)
+  return period.kind === 'month'
+    ? withLabel(monthPeriod(start.getUTCFullYear(), start.getUTCMonth() - 1), now)
+    : withLabel(weekPeriod(new Date(start.getTime() - 7 * DAY)), now)
+}
+
+export function periodOptions(now = new Date(), weeks = 8, months = 12) {
+  const monday = mondayOf(now)
+  return {
+    weeks: Array.from({ length: weeks }, (_, index) => withLabel(weekPeriod(new Date(monday.getTime() - index * 7 * DAY)), now)),
+    months: Array.from({ length: months }, (_, index) => withLabel(monthPeriod(now.getUTCFullYear(), now.getUTCMonth() - index), now)),
+  }
+}
+
+/** True when a date or timestamp string falls inside the period (compared on its UTC day). */
+export function inPeriod(value: string | null | undefined, period: Pick<OverviewPeriod, 'start' | 'end'>) {
+  if (!value) return false
+  const day = value.slice(0, 10)
+  return day >= period.start && day <= period.end
+}
+
+/** Short noun for hints: "this month", "this week", or the label. */
+export function periodNoun(period: OverviewPeriod, now = new Date()) {
+  if (period.value === defaultPeriod(now).value) return 'this month'
+  if (period.value === weekPeriod(mondayOf(now)).value) return 'this week'
+  return period.kind === 'month' ? 'in the month' : 'in the week'
+}
+
+/** A monthly target scaled to the period: whole months keep it, a week gets its share of that month (rounded up). */
+export function periodTarget(monthlyTarget: number, period: OverviewPeriod) {
+  if (!monthlyTarget || period.kind === 'month') return monthlyTarget
+  const start = utcDate(period.start)
+  const daysInMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate()
+  return Math.ceil(monthlyTarget * 7 / daysInMonth)
+}
+
+/** Validates a YYYY-MM-DD list filter value from a URL. */
+export function parseDateParam(value: string | null | undefined) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = utcDate(value)
+  return Number.isNaN(date.getTime()) || iso(date) !== value ? null : value
+}

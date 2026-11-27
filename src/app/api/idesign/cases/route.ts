@@ -12,6 +12,8 @@ import { calculateAutomaticTreatmentProgress, dateInTimezone } from '@/lib/idesi
 import { queueAlignerLarkNotification } from '@/lib/idesign/larkAligner'
 import { queueDesignerAlignerNotification } from '@/lib/idesign/designerNotifications'
 import { getDoctorSalesIds, getDoctorSalesId } from '@/lib/relationships/server'
+import { parseCaseListFilters } from '@/lib/overview/links'
+import { caseListConditions } from '@/lib/overview/listConditions'
 import { persistIDesignSubmission, recordIDesignActivity, sessionActor } from '@/lib/idesign/workflow'
 
 export async function GET(request: Request) {
@@ -23,7 +25,8 @@ export async function GET(request: Request) {
   const page = Math.max(1, Number(searchParams.get('page')) || 1)
   const limit = Math.min(50, Math.max(1, Number(searchParams.get('limit')) || 20))
   const search = searchParams.get('search')?.trim()
-  const progress = searchParams.get('progress')?.trim()
+  // Overview links open this list with filters in the URL (stage, dates, doctor, sales, country, category).
+  const listFilters = parseCaseListFilters(searchParams)
   const conditions = []
   const accessCondition = await getIDesignCaseAccessCondition(Number(session!.user.id), session!.user.role)
   if (accessCondition) conditions.push(accessCondition)
@@ -31,7 +34,7 @@ export async function GET(request: Request) {
     const pattern = `%${search}%`
     conditions.push(or(ilike(idesignCases.orderNo, pattern), ilike(idesignCases.patientName, pattern))!)
   }
-  if (progress) conditions.push(eq(idesignCases.latestProgress, progress))
+  conditions.push(...caseListConditions(listFilters))
   const where = conditions.length ? and(...conditions) : undefined
   const db = getDb()
   const canAssignOrders = canAssignIDesignOrders(session!.user.role)
@@ -109,6 +112,11 @@ export async function GET(request: Request) {
       }
     }),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    // Names for the doctor / sales filter chips, from the accounts on this page (never a lookup of arbitrary ids).
+    filterNames: {
+      doctor: listFilters.doctorId ? accountNames.get(Number(listFilters.doctorId)) ?? null : null,
+      sales: listFilters.salesId ? accountNames.get(Number(listFilters.salesId)) ?? null : null,
+    },
     permissions: {
       canApprovePlans: canApproveIDesignPlans(session!.user.role),
       canAssignOrders,
@@ -177,3 +185,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The order could not be submitted. Please try again.' }, { status: 500 })
   }
 }
+

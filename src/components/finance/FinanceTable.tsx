@@ -6,8 +6,9 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, Cog
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { categoryLabel } from '@/lib/idesign/orders'
 import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
-import { computeFinanceTotal, FINANCE_CURRENCIES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
+import { computeFinanceTotal, FINANCE_CURRENCIES, FINANCE_PAYMENT_STATUSES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
 import HScroll from '@/components/ui/HScroll'
+import { describeListFilters, financeListHref, LIST_FILTER_KEYS, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
 
 interface FinanceRow {
   id: number
@@ -90,8 +91,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
 }) {
   const showDoctor = area === 'admin'
   const [tab, setTab] = useState<FinanceTab>('aligners')
-  // Tabs are kept in the URL (?tab=dental) so links and reloads land on the same tab.
-  useEffect(() => { setTab(parseFinanceTab(new URLSearchParams(window.location.search).get('tab'))) }, [])
   const [rows, setRows] = useState<FinanceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -103,8 +102,28 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const [overdueOnly, setOverdueOnly] = useState(false)
-  // The overview's overdue banner links here with ?overdue=1.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('overdue') === '1') setOverdueOnly(true) }, [])
+  // Overview links carry the tab, status, overdue, category, date ranges and doctor / sales / country in the URL.
+  // Nothing loads until the URL is read, so the first request is already filtered.
+  const [linkFilters, setLinkFilters] = useState<FinanceListFilters>({})
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const parsed = parseFinanceListFilters(params)
+    setTab(parseFinanceTab(params.get('tab')))
+    if (parsed.overdue) setOverdueOnly(true)
+    if (parsed.status && (FINANCE_PAYMENT_STATUSES as readonly string[]).includes(parsed.status)) setStatus(parsed.status)
+    if (parsed.category) setCategory(parsed.category)
+    setLinkFilters({ invoiced: parsed.invoiced, invoiceFrom: parsed.invoiceFrom, invoiceTo: parsed.invoiceTo, paidFrom: parsed.paidFrom, paidTo: parsed.paidTo, country: parsed.country, salesId: parsed.salesId, doctorId: parsed.doctorId })
+    setReady(true)
+  }, [])
+  const linkChips = describeListFilters(linkFilters)
+  function clearLinkFilters() {
+    const url = new URL(window.location.href)
+    for (const key of LIST_FILTER_KEYS) url.searchParams.delete(key)
+    window.history.replaceState(null, '', url)
+    setLinkFilters({})
+    setPage(1)
+  }
   const [canManage, setCanManage] = useState(false)
   const [summary, setSummary] = useState<FinanceMonthSummary | null>(null)
   const [overdueDays, setOverdueDays] = useState(30)
@@ -117,6 +136,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const [uploading, setUploading] = useState(false)
 
   const load = useCallback(async () => {
+    if (!ready) return
     setLoading(true)
     setError('')
     const params = new URLSearchParams({ page: String(page), limit: '25' })
@@ -125,6 +145,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     if (category) params.set('category', category)
     if (status) params.set('status', status)
     if (overdueOnly) params.set('overdue', '1')
+    new URLSearchParams(financeListHref('', linkFilters).replace(/^\?/, '')).forEach((value, key) => params.set(key, value))
     try {
       const response = await fetch(`/api/finance?${params}`, { cache: 'no-store', headers: unlockToken ? { 'x-finance-unlock': unlockToken } : undefined })
       const payload = await response.json()
@@ -143,7 +164,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     } finally {
       setLoading(false)
     }
-  }, [page, search, category, status, overdueOnly, tab, unlockToken, onLocked])
+  }, [page, search, category, status, overdueOnly, tab, unlockToken, onLocked, ready, linkFilters])
 
   useEffect(() => {
     const timer = window.setTimeout(load, search ? 250 : 0)
@@ -293,6 +314,8 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
           <label className="flex h-11 items-center gap-2 rounded-card border border-border bg-surface px-3 text-sm text-text md:h-10"><input type="checkbox" checked={overdueOnly} onChange={(event) => updateFilter(setOverdueOnly, event.target.checked)} className="h-4 w-4 accent-[#f97316]" />Overdue only</label>
         </div>
       </section>
+
+      {linkChips.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Filters from the overview">{linkChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-text bg-text px-2.5 text-xs font-semibold text-white">{chip}</span>)}<button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear<MorphIcon icon={X} className="h-3.5 w-3.5" /></button></div>}
 
       {canManage && <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 sm:flex-row sm:items-end sm:justify-between">
         <div><h2 className="text-sm font-semibold text-text">Overdue rule</h2><p className="mt-1 text-xs text-text-muted">An Unpaid invoice becomes overdue this many days after its invoice date. A row&apos;s own due date overrides it.</p></div>

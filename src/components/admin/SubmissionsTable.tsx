@@ -8,6 +8,7 @@ import { ShareLinkModal } from './ShareLinkModal'
 import { isOrderStatusOverdue, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, ORDER_STATUS_STYLES } from '@/lib/orderStatus'
 import { ORDER_NOTE_MAX_LENGTH } from '@/lib/orderActivity'
 import HScroll from '@/components/ui/HScroll'
+import { describeListFilters, labListHref, LIST_FILTER_KEYS, type LabListFilters } from '@/lib/overview/links'
 
 interface OrderRow {
   id: number
@@ -23,7 +24,17 @@ interface OrderRow {
 
 const STATUS_FILTER_OPTIONS = [...ORDER_STATUS_OPTIONS, { value: 'overdue', label: 'Overdue' }] as const
 
-export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, initialStatuses = [] }: { canUpdateStatus: boolean; canEditNotes: boolean; canDelete: boolean; initialStatuses?: string[] }) {
+export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, initialStatuses = [], initialFilters = {} }: { canUpdateStatus: boolean; canEditNotes: boolean; canDelete: boolean; initialStatuses?: string[]; initialFilters?: Omit<LabListFilters, 'status'> }) {
+  // Overview links add a created-date range and doctor / sales / country filters (?createdFrom=…&salesId=…).
+  const [linkFilters, setLinkFilters] = useState(initialFilters)
+  const linkChips = describeListFilters(linkFilters)
+  const clearLinkFilters = () => {
+    const url = new URL(window.location.href)
+    for (const key of LIST_FILTER_KEYS) if (key !== 'status') url.searchParams.delete(key)
+    window.history.replaceState(null, '', url)
+    setLinkFilters({})
+    setPage(1)
+  }
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [search, setSearch] = useState('')
   const [statuses, setStatuses] = useState<string[]>(initialStatuses)
@@ -49,13 +60,14 @@ export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, ini
     })
     statuses.forEach((status) => params.append('status', status))
     if (search) params.set('search', search)
+    new URLSearchParams(labListHref('', linkFilters).replace(/^\?/, '')).forEach((value, key) => params.set(key, value))
 
     const res = await fetch(`/api/admin/orders?${params}`)
     const data = await res.json()
     setOrders(data.orders ?? [])
     setTotalPages(data.pagination?.totalPages ?? 1)
     setLoading(false)
-  }, [page, statuses, search, sortBy, sortDir])
+  }, [page, statuses, search, sortBy, sortDir, linkFilters])
 
   useEffect(() => {
     const t = setTimeout(fetchOrders, search ? 300 : 0)
@@ -242,6 +254,13 @@ export function SubmissionsTable({ canUpdateStatus, canEditNotes, canDelete, ini
           />
         </div>
       </div>
+
+      {linkChips.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5" aria-label="Filters from the overview">
+          {linkChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-text bg-text px-2.5 text-xs font-semibold text-white">{chip}</span>)}
+          <button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear<MorphIcon icon={CircleX} className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
 
       {actionError && (
         <div role="alert" className="mb-4 rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
