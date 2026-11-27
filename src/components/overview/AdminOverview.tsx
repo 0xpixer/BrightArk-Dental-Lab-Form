@@ -9,6 +9,9 @@ import {
   BadgeCheck,
   CalendarRange,
   ChartColumn,
+  ChevronRight,
+  Hourglass,
+  ReceiptText,
   CircleCheck,
   ClipboardCheck,
   Cpu,
@@ -30,7 +33,6 @@ import {
   Truck,
   UserPlus,
   Users,
-  Wallet,
   X,
 } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
@@ -331,9 +333,9 @@ function Delta({ current, previous, period, noun = 'cases' }: { current: number;
 
 function SectionHeading({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 px-0.5">
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">{children}</h2>
-      {hint && <p className="truncate text-[11px] text-text-muted">{hint}</p>}
+    <div className="flex min-h-6 items-center justify-between gap-3 px-0.5">
+      <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted"><span className="h-3.5 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />{children}</h2>
+      {hint && <div className="flex min-w-0 items-center gap-2 truncate text-[11px] text-text-muted">{hint}</div>}
     </div>
   )
 }
@@ -344,30 +346,21 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
   const period = links.period
   const scope = { ...links.scope, category: categoryScope ? links.scope.category : '', tab }
   const invoiceRange = period ? { invoiceFrom: period.start, invoiceTo: period.end } : {}
-  const tiles: Array<{ label: string; basis: string; count?: number; amounts?: CurrencyAmount[]; href: string; tone?: 'alert' }> = [
-    { label: 'Invoiced', basis: 'by invoice date', count: finance?.counts.invoiced, amounts: finance?.invoiced, href: financeListHref(FINANCE, { ...scope, invoiced: true, ...invoiceRange }) },
-    { label: 'Paid', basis: 'by payment date', count: finance?.counts.paid, amounts: finance?.paid, href: financeListHref(FINANCE, { ...scope, status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) }) },
-    { label: 'Unpaid', basis: 'invoiced in period', count: finance?.counts.unpaid, amounts: finance?.unpaid, href: financeListHref(FINANCE, { ...scope, status: 'Unpaid', ...invoiceRange }) },
-    { label: `Overdue (${finance?.overdueDays ?? 30}+ days)`, basis: 'right now, any period', count: finance?.counts.overdue, amounts: finance?.overdue, href: financeListHref(FINANCE, { ...scope, overdue: true }), tone: 'alert' },
-  ]
+  const amounts = (values: CurrencyAmount[] | undefined, basis: string) => `${values?.length ? values.map(formatMoney).join(' · ') : '—'} · ${basis}`
+  const overdue = finance?.counts.overdue ?? 0
   return (
-    <Panel title={title} subtitle={finance ? `${period?.label ?? ''} · ${finance.counts.notInvoiced} not yet invoiced` : 'Loading…'} icon={Wallet} action={<ViewAll href={financeListHref(FINANCE, scope)} label="Finance" />}>
+    <section className="space-y-2.5">
+      <SectionHeading hint={<>
+        <span className="truncate">{period?.label}{finance ? ` · ${finance.counts.notInvoiced} not yet invoiced` : ''}</span>
+        <Link href={financeListHref(FINANCE, scope)} className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-text hover:underline">Finance<MorphIcon icon={ChevronRight} className="h-3 w-3" /></Link>
+      </>}>{title}</SectionHeading>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map((tile) => {
-          const alert = tile.tone === 'alert' && Boolean(tile.count)
-          return (
-            <Link key={tile.label} href={tile.href} className={`min-w-0 rounded-card border p-3 transition-colors hover:bg-bg ${alert ? 'border-red-200 bg-red-50' : 'border-border'}`}>
-              <p className={`truncate text-[11px] font-medium ${alert ? 'text-red-700' : 'text-text-muted'}`}>{tile.label}</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-text">{loading ? '—' : tile.count ?? 0}</p>
-              <div className="mt-1 space-y-0.5">
-                {loading ? <span className="block h-3 w-20 animate-pulse rounded bg-border" /> : (tile.amounts ?? []).length === 0 ? <p className="text-[11px] text-text-muted">—</p> : tile.amounts!.map((amount) => <p key={amount.currency} className={`truncate text-[11px] font-medium tabular-nums ${alert ? 'text-red-700' : 'text-text'}`}>{formatMoney(amount)}</p>)}
-              </div>
-              <p className="mt-1 truncate text-[10px] text-text-muted">{tile.basis}</p>
-            </Link>
-          )
-        })}
+        <KpiCard label="Invoiced" value={finance?.counts.invoiced ?? 0} hint={amounts(finance?.invoiced, 'by invoice date')} icon={ReceiptText} href={financeListHref(FINANCE, { ...scope, invoiced: true, ...invoiceRange })} loading={loading} />
+        <KpiCard label="Paid" value={finance?.counts.paid ?? 0} hint={amounts(finance?.paid, 'by payment date')} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />
+        <KpiCard label="Unpaid" value={finance?.counts.unpaid ?? 0} hint={amounts(finance?.unpaid, 'invoiced in period')} icon={Hourglass} href={financeListHref(FINANCE, { ...scope, status: 'Unpaid', ...invoiceRange })} loading={loading} />
+        <KpiCard label={`Overdue (${finance?.overdueDays ?? 30}+ days)`} value={overdue} hint={amounts(finance?.overdue, 'right now')} icon={TriangleAlert} href={financeListHref(FINANCE, { ...scope, overdue: true })} accent={overdue > 0} loading={loading} />
       </div>
-    </Panel>
+    </section>
   )
 }
 
