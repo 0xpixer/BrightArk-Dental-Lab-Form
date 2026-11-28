@@ -160,7 +160,7 @@ function sortedAmounts(values: Map<string, number>): CurrencyAmount[] {
   return [...values.entries()].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((left, right) => right.amount - left.amount)
 }
 
-export function buildFinanceSummary(rows: PartnerFinanceInput[], overdueDays: number, today = new Date().toISOString().slice(0, 10)) {
+export function buildFinanceSummary(rows: PartnerFinanceInput[], today = new Date().toISOString().slice(0, 10)) {
   const unpaid = new Map<string, number>()
   const overdue = new Map<string, number>()
   let unpaidCount = 0
@@ -170,7 +170,7 @@ export function buildFinanceSummary(rows: PartnerFinanceInput[], overdueDays: nu
     const amount = displayFinanceTotal(row)
     unpaidCount += 1
     addAmount(unpaid, row.currency, amount)
-    if (isFinanceOverdue(row, overdueDays, today)) {
+    if (isFinanceOverdue(row, today)) {
       overdueCount += 1
       addAmount(overdue, row.currency, amount)
     }

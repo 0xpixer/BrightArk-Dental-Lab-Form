@@ -85,7 +85,7 @@ test('finance tiles: invoiced and unpaid by invoice date, paid by payment date, 
     row('Unpaid', '2026-11-10', null),
     row('Unpaid', '2026-08-01', null),
     row('Invoice not issue', null, null),
-  ], 30, '2026-11-27', defaultPeriod(now))
+  ], '2026-11-27', defaultPeriod(now))
   assert.deepEqual(finance.counts, { invoiced: 2, paid: 2, unpaid: 1, overdue: 1, notInvoiced: 1 })
   assert.deepEqual(finance.paid, [{ currency: 'SGD', amount: 200 }])
 })

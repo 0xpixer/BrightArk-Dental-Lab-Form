@@ -11,7 +11,6 @@ import {
   financeRowValues,
   isAllowedInvoiceUrl,
   isFinanceOverdue,
-  parseOverdueDays,
   resolveFinanceDueDate,
 } from './finance'
 
@@ -53,30 +52,23 @@ test('invoice files must be finance uploads in Vercel Blob', () => {
   assert.equal(isAllowedInvoiceUrl('https://evil.example.com/finance-invoices/x.pdf'), false)
 })
 
-test('due date is the row Due Date, else Invoice Date plus the overdue days', () => {
-  assert.equal(resolveFinanceDueDate({ dueDate: '2026-12-01', invoiceDate: '2026-01-01' }, 30), '2026-12-01')
-  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: '2026-01-15' }, 30), '2026-02-14')
-  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: null }, 30), null)
+test('due date is the row Due Date, else the 5th of the month after the invoice month', () => {
+  assert.equal(resolveFinanceDueDate({ dueDate: '2026-12-01', invoiceDate: '2026-01-01' }), '2026-12-01')
+  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: '2026-01-15' }), '2026-02-05')
+  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: '2026-01-31' }), '2026-02-05')
+  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: '2026-12-20' }), '2027-01-05', 'December invoices roll into next year')
+  assert.equal(resolveFinanceDueDate({ dueDate: null, invoiceDate: null }), null)
 })
 
-test('only invoiced Unpaid rows past their due date are overdue', () => {
-  const today = '2026-03-01'
-  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-15', dueDate: null }, 30, today), true)
-  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-31', dueDate: null }, 30, today), false)
-  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-30', dueDate: null }, 30, today), false, 'due today is not overdue yet')
-  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-01', dueDate: '2026-04-01' }, 30, today), false)
-  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: null, dueDate: null }, 30, today), false)
+test('only invoiced Unpaid rows past the 5th of the next month are overdue', () => {
+  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-15', dueDate: null }, '2026-02-05'), false, 'the 5th itself is not overdue yet')
+  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-15', dueDate: null }, '2026-02-06'), true)
+  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-02-01', dueDate: null }, '2026-02-28'), false)
+  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-01', dueDate: '2026-04-01' }, '2026-03-01'), false)
+  assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: null, dueDate: null }, '2026-03-01'), false)
   for (const status of ['Paid', 'Free', 'Invoice not issue']) {
-    assert.equal(isFinanceOverdue({ paymentStatus: status, invoiceDate: '2025-01-01', dueDate: null }, 30, today), false)
+    assert.equal(isFinanceOverdue({ paymentStatus: status, invoiceDate: '2025-01-01', dueDate: null }, '2026-03-01'), false)
   }
-})
-
-test('overdue days setting falls back to 30 for invalid values', () => {
-  assert.equal(parseOverdueDays('45'), 45)
-  assert.equal(parseOverdueDays('0'), 0)
-  assert.equal(parseOverdueDays('-3'), 30)
-  assert.equal(parseOverdueDays('abc'), 30)
-  assert.equal(parseOverdueDays(null), 30)
 })
 
 test('finance visibility and edit rights by role', () => {

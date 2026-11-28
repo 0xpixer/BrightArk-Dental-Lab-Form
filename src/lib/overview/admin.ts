@@ -195,19 +195,18 @@ function sumByCurrency(rows: AdminFinanceInput[]): CurrencyAmount[] {
  * With a period, as on the Finance page: Invoiced and Unpaid by invoice date, Paid by payment date.
  * Overdue and Not invoiced are always counts right now.
  */
-export function buildAdminFinance(rows: AdminFinanceInput[], overdueDays: number, today = new Date().toISOString().slice(0, 10), period?: OverviewPeriod) {
+export function buildAdminFinance(rows: AdminFinanceInput[], today = new Date().toISOString().slice(0, 10), period?: OverviewPeriod) {
   const allUnpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
   const paid = rows.filter((row) => row.paymentStatus === 'Paid' && (!period || inPeriod(row.paymentDate, period)))
   const unpaid = allUnpaid.filter((row) => !period || inPeriod(row.invoiceDate, period))
   const invoicedPaid = period ? rows.filter((row) => row.paymentStatus === 'Paid' && inPeriod(row.invoiceDate, period)) : paid
-  const overdue = allUnpaid.filter((row) => isFinanceOverdue(row, overdueDays, today))
+  const overdue = allUnpaid.filter((row) => isFinanceOverdue(row, today))
   return {
     counts: { invoiced: invoicedPaid.length + unpaid.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length, notInvoiced: rows.filter((row) => row.paymentStatus === 'Invoice not issue').length },
     invoiced: sumByCurrency([...invoicedPaid, ...unpaid]),
     paid: sumByCurrency(paid),
     unpaid: sumByCurrency(unpaid),
     overdue: sumByCurrency(overdue),
-    overdueDays,
   }
 }
 

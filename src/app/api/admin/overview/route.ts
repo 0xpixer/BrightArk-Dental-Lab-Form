@@ -5,7 +5,6 @@ import { getDb } from '@/lib/db/client'
 import { adminUsers, appSettings, idesignCases, idesignOrders, idesignTreatmentPlans, orders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isAdminRole, isDesignerRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
 import { financeTabForCategory } from '@/lib/finance/calc'
-import { getFinanceOverdueDays } from '@/lib/finance/server'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import { buildOverviewMetrics } from '@/lib/overviewMetrics'
 import { latestOrderMessageAt, unreadLatestOrderMessageCondition } from '@/lib/orderUnread'
@@ -125,7 +124,7 @@ export async function GET(request: Request) {
     && (!doctorId || row.doctorAccountId === doctorId))
 
   if (tab === 'aligners') {
-    const [caseRows, financeRows, targetRow, overdueDays, approvals] = await Promise.all([
+    const [caseRows, financeRows, targetRow, approvals] = await Promise.all([
       db.select({
         id: idesignCases.id,
         orderNo: idesignCases.orderNo,
@@ -144,7 +143,6 @@ export async function GET(request: Request) {
       }).from(idesignCases).leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId)),
       loadFinanceRows(),
       db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, SALES_TARGETS_KEY)).limit(1),
-      getFinanceOverdueDays(),
       db.select({ caseId: idesignTreatmentPlans.caseId, approvedAt: idesignTreatmentPlans.approvedAt }).from(idesignTreatmentPlans).where(eq(idesignTreatmentPlans.status, 'approved')),
     ])
     // Earliest approval per case, for the "approved" counts.
@@ -192,7 +190,7 @@ export async function GET(request: Request) {
 
     const scopedFinanceRows = scopeFinance(financeRows).filter((row) => row.category !== 'Dental Lab' && (!category || row.category === category))
     // The Aligner payments panel matches the Finance page's Clear Aligners tab (iAlign only); the case volume chart still uses every category.
-    const finance = designer ? null : buildAdminFinance(scopedFinanceRows.filter((row) => financeTabForCategory(row.category) === 'aligners'), overdueDays, today, period)
+    const finance = designer ? null : buildAdminFinance(scopedFinanceRows.filter((row) => financeTabForCategory(row.category) === 'aligners'), today, period)
     const payments = scopedFinanceRows.flatMap((row) => row.paymentStatus === 'Paid' && row.paymentDate ? [{ paidOn: row.paymentDate, category: row.category }] : [])
 
     return NextResponse.json({
@@ -206,7 +204,7 @@ export async function GET(request: Request) {
   }
 
   if (tab === 'devices') {
-    const [financeRows, overdueDays] = await Promise.all([loadFinanceRows(), getFinanceOverdueDays()])
+    const financeRows = await loadFinanceRows()
     const deviceRows = financeRows.filter((row) => financeTabForCategory(row.category) === 'devices')
     const rows = scopeFinance(deviceRows).filter((row) => !category || row.category === category)
     const doctors = new Map<number, { id: number; name: string }>()
@@ -224,15 +222,14 @@ export async function GET(request: Request) {
         categories: [...new Set(deviceRows.map((row) => row.category))].sort(),
       },
       devices: buildDevicesOverview(rows, period),
-      finance: buildAdminFinance(rows, overdueDays, today, period),
+      finance: buildAdminFinance(rows, today, period),
     })
   }
 
   // ---------- Dental Lab ----------
-  const [orderRows, financeRows, overdueDays, unread] = await Promise.all([
+  const [orderRows, financeRows, unread] = await Promise.all([
     db.select({ id: orders.id, orderNo: orders.orderNo, patientName: orders.patientName, status: orders.status, treatmentType: orders.treatmentType, createdAt: orders.createdAt, statusUpdatedAt: orders.statusUpdatedAt, submittedBy: orders.submittedBy, dentist: orders.dentist }).from(orders),
     loadFinanceRows(),
-    getFinanceOverdueDays(),
     (async () => {
       const latestMessageAt = latestOrderMessageAt()
       return db.select({ orderId: orders.id, orderNo: orders.orderNo, patientName: orders.patientName, latestMessageAt }).from(orders).where(unreadLatestOrderMessageCondition(userId)).orderBy(desc(latestMessageAt)).limit(50)
@@ -274,7 +271,7 @@ export async function GET(request: Request) {
       ...buildAdminLabOverview(labRows, salesInCountry, now, period),
       newMessages: unread.filter((row) => scopedIds.has(row.orderId)).slice(0, 8),
     },
-    finance: buildAdminFinance(scopeFinance(financeRows.filter((row) => row.category === 'Dental Lab')), overdueDays, today, period),
+    finance: buildAdminFinance(scopeFinance(financeRows.filter((row) => row.category === 'Dental Lab')), today, period),
   })
 
   /** Doctor accounts in scope and filters, for the Register tile. */

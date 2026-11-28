@@ -129,9 +129,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   }
   const [canManage, setCanManage] = useState(false)
   const [summary, setSummary] = useState<FinanceMonthSummary | null>(null)
-  const [overdueDays, setOverdueDays] = useState(30)
-  const [overdueInput, setOverdueInput] = useState('30')
-  const [savingSettings, setSavingSettings] = useState(false)
   const [options, setOptions] = useState<{ categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[] }>({ categories: [], paymentStatuses: [], doctors: [] })
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -158,8 +155,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
       setTotal(payload.pagination.total)
       setTotalPages(payload.pagination.totalPages)
       setCanManage(Boolean(payload.canManage))
-      setOverdueDays(payload.overdueDays)
-      setOverdueInput(String(payload.overdueDays))
       setOptions(payload.options)
       setSummary(payload.summary ?? null)
     } catch (loadError) {
@@ -188,17 +183,18 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
 
   // Each month card filters the table to exactly the rows it counts (see buildFinanceMonthSummary).
   const monthRange = summary ? monthBounds(summary.month) : null
-  const monthCardFilters = (card: MonthCardKey): { status: string; filters: FinanceListFilters } => {
+  const monthCardFilters = (card: MonthCardKey): { status: string; overdue: boolean; filters: FinanceListFilters } => {
     const range = monthRange ?? { from: '', to: '' }
-    if (card === 'paid') return { status: 'Paid', filters: { paidFrom: range.from, paidTo: range.to } }
-    if (card === 'unpaid') return { status: 'Unpaid', filters: {} }
-    return { status: '', filters: { invoiced: true, invoiceFrom: range.from, invoiceTo: range.to } }
+    if (card === 'paid') return { status: 'Paid', overdue: false, filters: { paidFrom: range.from, paidTo: range.to } }
+    if (card === 'unpaid') return { status: 'Unpaid', overdue: false, filters: {} }
+    if (card === 'overdue') return { status: '', overdue: true, filters: {} }
+    return { status: '', overdue: false, filters: { invoiced: true, invoiceFrom: range.from, invoiceTo: range.to } }
   }
   const sameDates = (a: FinanceListFilters, b: FinanceListFilters) => !!a.invoiced === !!b.invoiced && (a.invoiceFrom ?? '') === (b.invoiceFrom ?? '') && (a.invoiceTo ?? '') === (b.invoiceTo ?? '') && (a.paidFrom ?? '') === (b.paidFrom ?? '') && (a.paidTo ?? '') === (b.paidTo ?? '')
-  const activeMonthCard = monthRange ? MONTH_CARD_KEYS.find((card) => { const target = monthCardFilters(card); return target.status === status && sameDates(target.filters, linkFilters) }) ?? null : null
+  const activeMonthCard = monthRange ? MONTH_CARD_KEYS.find((card) => { const target = monthCardFilters(card); return target.status === status && target.overdue === overdueOnly && sameDates(target.filters, linkFilters) }) ?? null : null
   function selectMonthCard(card: MonthCardKey) {
     const keep = { ...linkFilters, invoiced: undefined, invoiceFrom: undefined, invoiceTo: undefined, paidFrom: undefined, paidTo: undefined }
-    if (activeMonthCard === card) { setStatus(''); setLinkFilters(keep) } else { const target = monthCardFilters(card); setStatus(target.status); setLinkFilters({ ...keep, ...target.filters }) }
+    if (activeMonthCard === card) { setStatus(''); setOverdueOnly(false); setLinkFilters(keep) } else { const target = monthCardFilters(card); setStatus(target.status); setOverdueOnly(target.overdue); setLinkFilters({ ...keep, ...target.filters }) }
     setPage(1)
   }
 
@@ -283,22 +279,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     }
   }
 
-  async function saveOverdueDays() {
-    setSavingSettings(true)
-    setError('')
-    try {
-      const response = await fetch('/api/finance/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ overdueDays: Number(overdueInput) }) })
-      const payload = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(payload.error ?? 'Could not save the overdue setting')
-      setNotice(`Invoices now become overdue ${payload.overdueDays} days after the invoice date`)
-      await load()
-    } catch (settingsError) {
-      setError(settingsError instanceof Error ? settingsError.message : 'Could not save the overdue setting')
-    } finally {
-      setSavingSettings(false)
-    }
-  }
-
   const doctorColumn = showDoctor || canManage
   const columnCount = 10 + (canManage ? 1 : 0)
   const displayRows = useMemo(() => editingId === NEW_ROW_ID ? [newRowPlaceholder(), ...rows] : rows, [editingId, rows])
@@ -309,7 +289,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-text">Finance</h1>
-          <p className="mt-1 text-sm text-text-muted">{loading ? 'Loading records...' : `${total} records · invoices are overdue ${overdueDays} days after the invoice date unless a due date is set`}</p>
+          <p className="mt-1 text-sm text-text-muted">{loading ? 'Loading records...' : `${total} records · invoices are due by the 5th of the month after the invoice date, then overdue`}</p>
         </div>
         {onSettings && <button type="button" onClick={onSettings} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-card border border-border bg-surface px-4 text-sm font-semibold text-text hover:bg-bg sm:self-auto"><MorphIcon icon={Settings} hoverIcon={Cog} className="h-4 w-4" />Settings</button>}
         {canManage && <button type="button" onClick={startCreate} disabled={editingId !== null} className="inline-flex h-10 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />{ADD_LABELS[tab]}</button>}
@@ -335,14 +315,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
       </section>
 
       {linkChips.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Filters from the overview">{linkChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-text bg-text px-2.5 text-xs font-semibold text-white">{chip}</span>)}<button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear<MorphIcon icon={X} className="h-3.5 w-3.5" /></button></div>}
-
-      {canManage && <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 sm:flex-row sm:items-end sm:justify-between">
-        <div><h2 className="text-sm font-semibold text-text">Overdue rule</h2><p className="mt-1 text-xs text-text-muted">An Unpaid invoice becomes overdue this many days after its invoice date. A row&apos;s own due date overrides it.</p></div>
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-2 text-sm text-text"><span className="sr-only">Overdue days</span><input type="number" min={0} max={3650} value={overdueInput} onChange={(event) => setOverdueInput(event.target.value)} className="h-10 w-24 rounded-card border border-border bg-surface px-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" />days</label>
-          <button type="button" onClick={saveOverdueDays} disabled={savingSettings || overdueInput === String(overdueDays)} className="inline-flex h-10 items-center justify-center gap-2 rounded-card bg-text px-4 text-sm font-semibold text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-35"><MorphIcon icon={Save} className="h-4 w-4" />{savingSettings ? 'Saving...' : 'Save rule'}</button>
-        </div>
-      </section>}
 
       {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {notice && <div role="status" className="rounded-card border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{notice}</div>}
@@ -379,7 +351,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                 : displayRows.length === 0
                   ? <tr><td colSpan={columnCount} className="px-4 py-12 text-center text-sm text-text-muted">No matching records</td></tr>
                   : displayRows.map((row) => editingId === row.id && draft
-                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} options={options} overdueDays={overdueDays} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onUpload={uploadInvoice} />
+                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onUpload={uploadInvoice} />
                     : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} />)}
             </tbody>
           </table>
@@ -457,12 +429,11 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: Fina
   )
 }
 
-function EditRow({ draft, setDraft, isNew, options, overdueDays, saving, uploading, onSave, onCancel, onUpload }: {
+function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, onCancel, onUpload }: {
   draft: Draft
   setDraft: (updater: (current: Draft | null) => Draft | null) => void
   isNew: boolean
   options: { categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[] }
-  overdueDays: number
   saving: boolean
   uploading: boolean
   onSave: () => void
@@ -474,7 +445,7 @@ function EditRow({ draft, setDraft, isNew, options, overdueDays, saving, uploadi
     setDraft((current) => current && { ...current, [field]: value })
   }
   const total = computeFinanceTotal(draft.originalPrice, draft.discount)
-  const autoDue = resolveFinanceDueDate({ dueDate: null, invoiceDate: draft.invoiceDate || null }, overdueDays)
+  const autoDue = resolveFinanceDueDate({ dueDate: null, invoiceDate: draft.invoiceDate || null })
 
   return (
     <tr className="border-b border-border bg-orange-50/40 align-top">
@@ -489,7 +460,7 @@ function EditRow({ draft, setDraft, isNew, options, overdueDays, saving, uploadi
       <td className="px-3 py-3"><div className="relative min-w-20"><input aria-label="Discount percent" inputMode="decimal" value={draft.discount} onChange={set('discount')} className={`${INPUT_CLASS} pr-6 text-right`} placeholder="0" /><span className="pointer-events-none absolute right-2 top-2 text-xs text-text-muted">%</span></div></td>
       <td className="whitespace-nowrap px-3 py-3 text-right"><p className="pt-1.5 text-sm font-semibold text-text">{formatMoney(total, draft.originalCurrency || null)}</p><p className="mt-0.5 text-[10px] text-text-muted">Auto: price × (1 − discount)</p></td>
       <td className="px-3 py-3"><div className="min-w-36 space-y-1"><select aria-label="Payment status" value={draft.paymentStatus} onChange={set('paymentStatus')} className={INPUT_CLASS}>{withCurrent(options.paymentStatuses, draft.paymentStatus).map((option) => <option key={option} value={option}>{statusLabel(option)}</option>)}</select><DateField label="Paid on" value={draft.paymentDate} onChange={set('paymentDate')} /></div></td>
-      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><DateField label="Due date" value={draft.dueDate} onChange={set('dueDate')} /><p className="text-[10px] text-text-muted">{draft.dueDate ? 'Custom due date' : autoDue ? `Blank = ${formatDate(autoDue)}` : `Blank = invoice date + ${overdueDays} days`}</p></div></td>
+      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><DateField label="Due date" value={draft.dueDate} onChange={set('dueDate')} /><p className="text-[10px] text-text-muted">{draft.dueDate ? 'Custom due date' : autoDue ? `Blank = ${formatDate(autoDue)}` : 'Blank = 5th of next month'}</p></div></td>
       <td className="px-3 py-3"><div className="min-w-44 space-y-1">
         <input aria-label="Invoice number" value={draft.invoiceNo} onChange={set('invoiceNo')} className={INPUT_CLASS} placeholder="Invoice No." />
         <DateField label="Invoice date" value={draft.invoiceDate} onChange={set('invoiceDate')} />
@@ -515,7 +486,7 @@ function formatMonthMoney({ currency, amount }: FinanceMoney) {
   return currency === '—' ? number : `${currency} ${number}`
 }
 
-const MONTH_CARD_KEYS = ['total', 'paid', 'unpaid'] as const
+const MONTH_CARD_KEYS = ['total', 'paid', 'unpaid', 'overdue'] as const
 type MonthCardKey = typeof MONTH_CARD_KEYS[number]
 
 /** First and last day of a YYYY-MM month. */
@@ -526,15 +497,16 @@ function monthBounds(month: string) {
 
 /** This month's invoiced total, paid and unpaid. Each card filters the table to the rows it counts. */
 function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMonthSummary | null; loading: boolean; active: MonthCardKey | null; onSelect: (card: MonthCardKey) => void }) {
-  if (loading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((key) => <div key={key} className="h-[104px] animate-pulse rounded-card border border-border bg-surface" />)}</div>
+  if (loading) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((key) => <div key={key} className="h-[104px] animate-pulse rounded-card border border-border bg-surface" />)}</div>
   if (!summary) return null
   const monthName = new Date(`${summary.month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const cards = [
     { key: 'total', label: 'Due this month', hint: 'Show invoices issued this month', basis: 'by invoice date', amounts: summary.total, count: summary.counts.total, accent: 'bg-text' },
     { key: 'paid', label: 'Paid this month', hint: 'Show payments received this month', basis: 'by payment date', amounts: summary.paid, count: summary.counts.paid, accent: 'bg-green-500' },
     { key: 'unpaid', label: 'Unpaid', hint: 'Show all unpaid invoices', basis: 'All unpaid invoices', amounts: summary.unpaid, count: summary.counts.unpaid, accent: 'bg-primary' },
+    { key: 'overdue', label: 'Overdue', hint: 'Show overdue invoices', basis: 'Unpaid after the 5th of the next month', amounts: summary.overdue, count: summary.counts.overdue, accent: 'bg-red-500' },
   ] as const
-  return <section aria-label={`${monthName} invoices`} className="grid gap-3 sm:grid-cols-3">
+  return <section aria-label={`${monthName} invoices`} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {cards.map((card) => {
       const isActive = active === card.key
       const body = <>
@@ -543,7 +515,7 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
           <span className="shrink-0 whitespace-nowrap text-xs text-text-muted">{card.count} invoice{card.count === 1 ? '' : 's'}</span>
         </span>
         <span className="mt-2 block text-2xl font-semibold tabular-nums text-text">{card.amounts.length ? formatMonthMoney(card.amounts[0]) : '0'}</span>
-        <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : card.key === 'unpaid' ? card.basis : `${monthName} · ${card.basis}`}</span>
+        <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : card.key === 'unpaid' || card.key === 'overdue' ? card.basis : `${monthName} · ${card.basis}`}</span>
       </>
       return <button key={card.key} type="button" aria-pressed={isActive} title={isActive ? 'Show all records' : card.hint} onClick={() => onSelect(card.key)} className={`block w-full rounded-card border bg-surface p-4 text-left transition-colors hover:border-neutral-400 ${isActive ? 'border-text ring-2 ring-text/10' : 'border-border'}`}>{body}</button>
     })}

@@ -5,8 +5,6 @@ import { isAdminRole, isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { computeFinanceTotal, FINANCE_CATEGORIES, FINANCE_CURRENCIES, FINANCE_PAYMENT_STATUSES, parseFinanceAmount } from './calc'
 
 export * from './calc'
-export const FINANCE_OVERDUE_DAYS_KEY = 'finance_overdue_days'
-export const DEFAULT_FINANCE_OVERDUE_DAYS = 30
 
 export function canViewFinance(role: string) {
   return isAdminRole(role) || isSalesRole(role) || isPortalRole(role)
@@ -14,12 +12,6 @@ export function canViewFinance(role: string) {
 
 export function canManageFinance(role: string) {
   return isAdminRole(role)
-}
-
-export function parseOverdueDays(value: string | null | undefined) {
-  if (value === null || value === undefined || value.trim() === '') return DEFAULT_FINANCE_OVERDUE_DAYS
-  const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 3650 ? parsed : DEFAULT_FINANCE_OVERDUE_DAYS
 }
 
 export interface FinanceScopeInput {

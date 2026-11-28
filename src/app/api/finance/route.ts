@@ -11,7 +11,6 @@ import {
   getActiveDoctor,
   getActiveDoctors,
   getDoctorSalesAccount,
-  getFinanceOverdueDays,
   getFinanceScope,
   serializeFinanceRow,
 } from '@/lib/finance/server'
@@ -40,7 +39,7 @@ export async function GET(request: Request) {
   const tabCategories = financeTabCategories(tab)
   const today = new Date().toISOString().slice(0, 10)
 
-  const [scope, overdueDays] = await Promise.all([getFinanceScope(userId, role), getFinanceOverdueDays()])
+  const scope = await getFinanceScope(userId, role)
   const conditions: SQL[] = []
   if (scope) conditions.push(scope)
   // Devices & Service also takes any category outside the known list, so no row falls between tabs.
@@ -55,7 +54,7 @@ export async function GET(request: Request) {
   const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate), eq(idesignOrders.paymentStatus, 'Unpaid')))
   if (category) conditions.push(eq(idesignOrders.category, category))
   if (status) conditions.push(eq(idesignOrders.paymentStatus, status))
-  if (overdueOnly) conditions.push(financeOverdueCondition(overdueDays, today))
+  if (overdueOnly) conditions.push(financeOverdueCondition(today))
   // Overview links add date ranges and doctor / sales / country filters.
   conditions.push(...financeListConditions(parseFinanceListFilters(searchParams)))
   if (search) {
@@ -81,12 +80,11 @@ export async function GET(request: Request) {
   const total = totals[0]?.count ?? 0
 
   return NextResponse.json({
-    rows: rows.map((row) => serializeFinanceRow(row, overdueDays, canManage, today)),
+    rows: rows.map((row) => serializeFinanceRow(row, canManage, today)),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    overdueDays,
     canManage,
     tab,
-    summary: buildFinanceMonthSummary(monthRows.map((row) => ({ ...row, currency: row.originalCurrency })), month),
+    summary: buildFinanceMonthSummary(monthRows.map((row) => ({ ...row, currency: row.originalCurrency })), month, today),
     options: {
       categories: tabCategories,
       paymentStatuses: FINANCE_PAYMENT_STATUSES,

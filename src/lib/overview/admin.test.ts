@@ -49,7 +49,7 @@ test('finance totals invoiced, paid, unpaid and overdue by currency', () => {
     { paymentStatus: 'Paid', dueDate: null, invoiceDate: '2026-09-01', originalPrice: '100', discount: null, totalAmount: null, currency: 'SGD' },
     { paymentStatus: 'Unpaid', dueDate: null, invoiceDate: '2026-09-01', originalPrice: '200', discount: '50', totalAmount: null, currency: 'SGD' },
     { paymentStatus: 'Invoice not issue', dueDate: null, invoiceDate: null, originalPrice: '999', discount: null, totalAmount: null, currency: 'SGD' },
-  ], 30, '2026-11-14')
+  ], '2026-11-14')
   assert.deepEqual(finance.invoiced, [{ currency: 'SGD', amount: 200 }])
   assert.deepEqual(finance.overdue, [{ currency: 'SGD', amount: 100 }])
   assert.equal(finance.counts.notInvoiced, 1)

@@ -1,15 +1,14 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
-import { adminUsers, appSettings, idesignCases, idesignOrders, salesDoctorAssignments } from '@/lib/db/schema'
+import { adminUsers, idesignCases, idesignOrders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import {
   buildFinanceScope,
   displayFinanceTotal,
-  FINANCE_OVERDUE_DAYS_KEY,
+  FINANCE_DUE_DAY,
   isFinanceOverdue,
-  parseOverdueDays,
   resolveFinanceDueDate,
 } from './finance'
 
@@ -27,22 +26,11 @@ export async function getFinanceScope(userId: number, role: string) {
   return buildFinanceScope({ role })
 }
 
-export async function getFinanceOverdueDays() {
-  const [row] = await getDb().select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, FINANCE_OVERDUE_DAYS_KEY)).limit(1)
-  return parseOverdueDays(row?.value)
-}
-
-export async function setFinanceOverdueDays(days: number, userId: number) {
-  await getDb().insert(appSettings)
-    .values({ key: FINANCE_OVERDUE_DAYS_KEY, value: String(days), updatedBy: userId, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value: String(days), updatedBy: userId, updatedAt: new Date() } })
-}
-
 /** SQL for "Unpaid and past its due date", matching isFinanceOverdue. */
-export function financeOverdueCondition(overdueDays: number, today: string) {
+export function financeOverdueCondition(today: string) {
   return and(
     eq(idesignOrders.paymentStatus, 'Unpaid'),
-    sql`coalesce(${idesignOrders.dueDate}, ${idesignOrders.invoiceDate} + ${overdueDays}::int) < ${today}::date`,
+    sql`coalesce(${idesignOrders.dueDate}, (date_trunc('month', ${idesignOrders.invoiceDate}::timestamp) + interval '1 month')::date + ${FINANCE_DUE_DAY - 1}::int) < ${today}::date`,
   )!
 }
 
@@ -84,7 +72,7 @@ export function financeBaseQuery() {
 
 type FinanceSelectRow = Awaited<ReturnType<typeof financeBaseQuery>>[number]
 
-export function serializeFinanceRow(row: FinanceSelectRow, overdueDays: number, canManage: boolean, today: string) {
+export function serializeFinanceRow(row: FinanceSelectRow, canManage: boolean, today: string) {
   return {
     id: row.id,
     patientName: row.patientName,
@@ -99,9 +87,9 @@ export function serializeFinanceRow(row: FinanceSelectRow, overdueDays: number, 
     invoiceNo: row.invoiceNo,
     invoiceDate: row.invoiceDate,
     dueDate: row.dueDate,
-    effectiveDueDate: resolveFinanceDueDate(row, overdueDays),
+    effectiveDueDate: resolveFinanceDueDate(row),
     paymentDate: row.paymentDate,
-    overdue: isFinanceOverdue(row, overdueDays, today),
+    overdue: isFinanceOverdue(row, today),
     hasInvoice: Boolean(row.invoiceFileUrl),
     invoiceFileName: row.invoiceFileName,
     // Admins edit the stored URL; everyone else downloads through the scoped invoice route.

@@ -84,21 +84,29 @@ export function addDays(isoDate: string, days: number) {
   return date.toISOString().slice(0, 10)
 }
 
-/** A row-level Due Date wins; otherwise the Invoice Date plus the admin's overdue days. */
-export function resolveFinanceDueDate(row: { dueDate: string | null; invoiceDate: string | null }, overdueDays: number) {
+/** Invoices are due by this day of the month after the invoice month. */
+export const FINANCE_DUE_DAY = 5
+
+/** The 5th of the month after the invoice month; it is overdue from the 6th. */
+export function invoiceDueDate(invoiceDate: string) {
+  const [year, month] = invoiceDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month, FINANCE_DUE_DAY)).toISOString().slice(0, 10)
+}
+
+/** A row-level Due Date wins; otherwise the 5th of the month after the invoice month. */
+export function resolveFinanceDueDate(row: { dueDate: string | null; invoiceDate: string | null }) {
   if (row.dueDate) return row.dueDate
-  if (row.invoiceDate) return addDays(row.invoiceDate, overdueDays)
+  if (row.invoiceDate) return invoiceDueDate(row.invoiceDate)
   return null
 }
 
 /** Only invoiced, unpaid rows can be overdue; Paid, Free and not-yet-invoiced rows never are. */
 export function isFinanceOverdue(
   row: { paymentStatus: string; dueDate: string | null; invoiceDate: string | null },
-  overdueDays: number,
   today = new Date().toISOString().slice(0, 10),
 ) {
   if (row.paymentStatus !== 'Unpaid') return false
-  const due = resolveFinanceDueDate(row, overdueDays)
+  const due = resolveFinanceDueDate(row)
   return Boolean(due && today > due)
 }
 
@@ -110,7 +118,8 @@ export interface FinanceMonthSummary {
   total: FinanceMoney[]
   paid: FinanceMoney[]
   unpaid: FinanceMoney[]
-  counts: { total: number; paid: number; unpaid: number }
+  overdue: FinanceMoney[]
+  counts: { total: number; paid: number; unpaid: number; overdue: number }
 }
 
 function sumMoney(rows: { currency: string | null; amount: number | null }[]): FinanceMoney[] {
@@ -125,16 +134,19 @@ function sumMoney(rows: { currency: string | null; amount: number | null }[]): F
 
 /**
  * This month's money. "Due" is everything invoiced in the month (Paid or Unpaid). "Paid" is money received in
- * the month, by payment date, whichever month it was invoiced in. "Unpaid" is every Unpaid row, from any month.
+ * the month, by payment date, whichever month it was invoiced in. "Unpaid" is every Unpaid row, from any month,
+ * and "Overdue" the part of it past its due date (see isFinanceOverdue).
  * Free and not-yet-invoiced rows owe nothing, so they are left out. Amounts are summed per currency.
  */
 export function buildFinanceMonthSummary(
-  rows: { paymentStatus: string; invoiceDate: string | null; paymentDate: string | null; originalPrice: string | null; discount: string | null; totalAmount: string | null; currency: string | null }[],
+  rows: { paymentStatus: string; invoiceDate: string | null; paymentDate: string | null; dueDate: string | null; originalPrice: string | null; discount: string | null; totalAmount: string | null; currency: string | null }[],
   month: string,
+  today = new Date().toISOString().slice(0, 10),
 ): FinanceMonthSummary {
   const billed = rows.filter((row) => row.invoiceDate?.startsWith(month) && (row.paymentStatus === 'Paid' || row.paymentStatus === 'Unpaid'))
   const money = (list: typeof rows) => sumMoney(list.map((row) => ({ currency: row.currency, amount: displayFinanceTotal(row) })))
   const paid = rows.filter((row) => row.paymentStatus === 'Paid' && row.paymentDate?.startsWith(month))
   const unpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
-  return { month, total: money(billed), paid: money(paid), unpaid: money(unpaid), counts: { total: billed.length, paid: paid.length, unpaid: unpaid.length } }
+  const overdue = unpaid.filter((row) => isFinanceOverdue(row, today))
+  return { month, total: money(billed), paid: money(paid), unpaid: money(unpaid), overdue: money(overdue), counts: { total: billed.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length } }
 }

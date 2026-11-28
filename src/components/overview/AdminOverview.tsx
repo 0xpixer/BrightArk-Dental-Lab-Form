@@ -95,7 +95,6 @@ interface FinancePayload {
   paid: CurrencyAmount[]
   unpaid: CurrencyAmount[]
   overdue: CurrencyAmount[]
-  overdueDays: number
 }
 
 interface Leader { id: number | null; name: string; newThisMonth: number; active: number }
@@ -358,7 +357,7 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
         <KpiCard label="Invoiced" value={finance?.counts.invoiced ?? 0} hint={amounts(finance?.invoiced, 'by invoice date')} icon={ReceiptText} href={financeListHref(FINANCE, { ...scope, invoiced: true, ...invoiceRange })} loading={loading} />
         <KpiCard label="Paid" value={finance?.counts.paid ?? 0} hint={amounts(finance?.paid, 'by payment date')} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />
         <KpiCard label="Unpaid" value={finance?.counts.unpaid ?? 0} hint={amounts(finance?.unpaid, 'invoiced in period')} icon={Hourglass} href={financeListHref(FINANCE, { ...scope, status: 'Unpaid', ...invoiceRange })} loading={loading} />
-        <KpiCard label={`Overdue (${finance?.overdueDays ?? 30}+ days)`} value={overdue} hint={amounts(finance?.overdue, 'right now')} icon={TriangleAlert} href={financeListHref(FINANCE, { ...scope, overdue: true })} accent={overdue > 0} loading={loading} />
+        <KpiCard label="Overdue" value={overdue} hint={amounts(finance?.overdue, 'right now')} icon={TriangleAlert} href={financeListHref(FINANCE, { ...scope, overdue: true })} accent={overdue > 0} loading={loading} />
       </div>
     </section>
   )

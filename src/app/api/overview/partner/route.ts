@@ -7,7 +7,7 @@ import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { getIDesignCaseAccessCondition } from '@/lib/idesign/access'
 import { dateInTimezone } from '@/lib/idesign/schedule'
 import { financeTabForCategory, FINANCE_CATEGORY_TABS } from '@/lib/finance/calc'
-import { getFinanceOverdueDays, getFinanceScope } from '@/lib/finance/server'
+import { getFinanceScope } from '@/lib/finance/server'
 import { loadFinanceGate } from '@/lib/finance/accessServer'
 import { getDoctorProfile, getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesDoctors, getSalesOrderAccessCondition } from '@/lib/sales/access'
@@ -58,9 +58,8 @@ export async function GET(request: Request) {
   const today = new Date().toISOString().slice(0, 10)
 
   // Finance reminder is shown on both tabs.
-  const [financeScope, overdueDays, financeGate] = await Promise.all([
+  const [financeScope, financeGate] = await Promise.all([
     getFinanceScope(userId, role),
-    getFinanceOverdueDays(),
     isPortalRole(role) ? loadFinanceGate(userId, role).then((result) => result.gate) : Promise.resolve(null),
   ])
   const financeConditions: SQL[] = []
@@ -77,15 +76,15 @@ export async function GET(request: Request) {
     category: idesignOrders.category,
   }).from(idesignOrders).where(and(eq(idesignOrders.paymentStatus, 'Unpaid'), ...financeConditions))
   // Finance is split into tabs by category; links open the first tab with overdue rows, else the first with unpaid rows.
-  const tabSummaries = FINANCE_CATEGORY_TABS.map((financeTab) => ({ tab: financeTab, summary: buildFinanceSummary(financeRows.filter((row) => financeTabForCategory(row.category) === financeTab), overdueDays, today) }))
+  const tabSummaries = FINANCE_CATEGORY_TABS.map((financeTab) => ({ tab: financeTab, summary: buildFinanceSummary(financeRows.filter((row) => financeTabForCategory(row.category) === financeTab), today) }))
   const financeTab = (tabSummaries.find((entry) => entry.summary.overdueCount > 0) ?? tabSummaries.find((entry) => entry.summary.unpaidCount > 0))?.tab ?? 'aligners'
-  const financeSummary = buildFinanceSummary(financeRows, overdueDays, today)
+  const financeSummary = buildFinanceSummary(financeRows, today)
   // Hidden Finance (clinic staff) shows no reminder; a password-locked Finance shows counts but no amounts.
   const finance = financeGate?.hidden
-    ? { ...buildFinanceSummary([], overdueDays, today), overdueDays, tab: financeTab, locked: false }
+    ? { ...buildFinanceSummary([], today), tab: financeTab, locked: false }
     : financeGate?.hasPassword
-      ? { ...financeSummary, unpaid: [], overdue: [], overdueDays, tab: financeTab, locked: true }
-      : { ...financeSummary, overdueDays, tab: financeTab, locked: false }
+      ? { ...financeSummary, unpaid: [], overdue: [], tab: financeTab, locked: true }
+      : { ...financeSummary, tab: financeTab, locked: false }
 
   const base = {
     tab,

@@ -65,7 +65,7 @@ test('finance summary totals unpaid and overdue amounts per currency', () => {
     { paymentStatus: 'Unpaid', invoiceDate: '2026-11-10', dueDate: null, originalPrice: '500', discount: null, totalAmount: null, currency: 'SGD' },
     { paymentStatus: 'Unpaid', invoiceDate: null, dueDate: '2026-11-01', originalPrice: null, discount: null, totalAmount: '2,000,000', currency: 'IDR' },
     { paymentStatus: 'Paid', invoiceDate: '2026-01-01', dueDate: null, originalPrice: '999', discount: null, totalAmount: null, currency: 'SGD' },
-  ], 30, '2026-11-14')
+  ], '2026-11-14')
   assert.equal(summary.unpaidCount, 3)
   assert.equal(summary.overdueCount, 2)
   assert.deepEqual(summary.unpaid, [{ currency: 'IDR', amount: 2_000_000 }, { currency: 'SGD', amount: 1400 }])

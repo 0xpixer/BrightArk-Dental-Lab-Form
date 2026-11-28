@@ -53,7 +53,7 @@ interface BasePayload {
   doctorName: string | null
   doctors: Array<{ id: number; name: string }>
   selectedDoctorId: number | null
-  finance: { unpaidCount: number; overdueCount: number; unpaid: CurrencyAmount[]; overdue: CurrencyAmount[]; overdueDays: number; tab?: FinanceTab; locked?: boolean }
+  finance: { unpaidCount: number; overdueCount: number; unpaid: CurrencyAmount[]; overdue: CurrencyAmount[]; tab?: FinanceTab; locked?: boolean }
   doctorSummaries: DoctorSummary[]
   generatedAt: string
 }
