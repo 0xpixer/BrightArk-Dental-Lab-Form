@@ -66,6 +66,9 @@ const STATUS_STYLES: Record<string, string> = {
   Free: 'border-sky-200 bg-sky-100 text-sky-800',
   'Invoice not issue': 'border-border bg-bg text-text-muted',
 }
+/** Display labels for stored payment statuses; the stored value stays unchanged. */
+const STATUS_LABELS: Record<string, string> = { 'Invoice not issue': 'No invoice' }
+const statusLabel = (status: string) => STATUS_LABELS[status] ?? status
 
 type Area = 'admin' | 'portal'
 const TAB_LABELS: Record<FinanceTab, string> = { overview: 'Overview', aligners: 'Clear Aligners', dental: 'Dental Lab', devices: 'Devices & Service' }
@@ -281,7 +284,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   }
 
   const doctorColumn = showDoctor || canManage
-  const columnCount = 11 + (doctorColumn ? 1 : 0) + (canManage ? 1 : 0)
+  const columnCount = 10 + (canManage ? 1 : 0)
   const displayRows = useMemo(() => editingId === NEW_ROW_ID ? [newRowPlaceholder(), ...rows] : rows, [editingId, rows])
 
   return (
@@ -310,7 +313,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
             <input type="search" value={search} onChange={(event) => updateFilter(setSearch, event.target.value)} placeholder="Search patient, order, invoice or product" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" />
           </label>
           <FilterSelect label="Categories" value={category} options={options.categories} format={categoryLabel} onChange={(value) => updateFilter(setCategory, value)} />
-          <FilterSelect label="Payment statuses" value={status} options={options.paymentStatuses} onChange={(value) => updateFilter(setStatus, value)} />
+          <FilterSelect label="Payment statuses" value={status} options={options.paymentStatuses} format={statusLabel} onChange={(value) => updateFilter(setStatus, value)} />
           <label className="flex h-11 items-center gap-2 rounded-card border border-border bg-surface px-3 text-sm text-text md:h-10"><input type="checkbox" checked={overdueOnly} onChange={(event) => updateFilter(setOverdueOnly, event.target.checked)} className="h-4 w-4 accent-[#f97316]" />Overdue only</label>
         </div>
       </section>
@@ -338,11 +341,10 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
         </div>}
         {/* relative: keeps the table's sr-only labels inside this scroller, or they widen the page and scroll it sideways. */}
         <HScroll className={`relative ${editingId === null ? 'hidden md:block' : ''}`}>
-          <table className={`w-full ${canManage ? 'min-w-[1680px]' : 'min-w-[1240px]'}`}>
+          <table className={`w-full ${canManage ? 'min-w-[1480px]' : 'min-w-[1100px]'}`}>
             <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted">
               <tr>
                 <th className="px-3 py-3">Patient</th>
-                <th className="px-3 py-3">Order No.</th>
                 <th className="px-3 py-3">Category</th>
                 <th className="px-3 py-3">Purchased Products</th>
                 <th className="px-3 py-3 text-right">Original Price</th>
@@ -352,7 +354,6 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                 <th className="px-3 py-3">Overdue</th>
                 <th className="px-3 py-3">Invoice</th>
                 <th className="px-3 py-3">Payment Link</th>
-                {doctorColumn && <th className="px-3 py-3">Doctor</th>}
                 {canManage && <th className="px-3 py-3"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -383,14 +384,13 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
 function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit }: { row: FinanceRow; area: Area; doctorColumn: boolean; canManage: boolean; editDisabled: boolean; onEdit: () => void }) {
   return (
     <tr className="border-b border-border align-top last:border-0 hover:bg-bg/60">
-      <td className="px-3 py-3"><p className="text-sm font-medium text-text">{row.patientName}</p></td>
-      <td className="px-3 py-3 text-sm text-text"><OrderLink row={row} area={area} /></td>
+      <td className="px-3 py-3"><PatientCell row={row} area={area} showDoctor={doctorColumn} /></td>
       <td className="px-3 py-3 text-sm text-text">{categoryLabel(row.category)}</td>
       <td className="max-w-56 px-3 py-3"><p className="truncate text-sm text-text" title={row.purchasedProducts ?? ''}>{row.purchasedProducts || <Muted>—</Muted>}</p></td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm text-text">{formatMoney(parseFinanceAmount(row.originalPrice), row.currency)}</td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm text-text">{row.discount || <Muted>0%</Muted>}</td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm font-semibold text-text">{formatMoney(row.totalAmount, row.currency)}</td>
-      <td className="px-3 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{row.paymentStatus}</span>{row.paymentDate && <p className="mt-1 text-xs text-text-muted">Paid {formatDate(row.paymentDate)}</p>}</td>
+      <td className="px-3 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{statusLabel(row.paymentStatus)}</span>{row.paymentDate && <p className="mt-1 text-xs text-text-muted">Paid {formatDate(row.paymentDate)}</p>}</td>
       <td className="px-3 py-3">{row.overdue
         ? <><span className="inline-flex whitespace-nowrap rounded-full border border-red-200 bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Overdue</span><p className="mt-1 text-xs text-text-muted">Due {formatDate(row.effectiveDueDate)}</p></>
         : <><span className="text-sm text-text-muted">No</span>{row.paymentStatus === 'Unpaid' && row.effectiveDueDate && <p className="mt-1 text-xs text-text-muted">Due {formatDate(row.effectiveDueDate)}</p>}</>}
@@ -404,7 +404,6 @@ function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit }: {
       <td className="px-3 py-3">{row.paymentLink
         ? <a href={row.paymentLink} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"><MorphIcon icon={Link2} hoverIcon={ExternalLink} className="h-3.5 w-3.5" />Pay now</a>
         : <Muted>—</Muted>}</td>
-      {doctorColumn && <td className="px-3 py-3 text-sm text-text">{row.doctorAccountId ? row.doctorName : <span className="text-text-muted">{row.doctorName} <span className="text-xs">(unlinked)</span></span>}</td>}
       {canManage && <td className="px-3 py-3 text-right"><button type="button" onClick={onEdit} disabled={editDisabled} className={`${IDESIGN_VIEW_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-35`}><MorphIcon icon={Pencil} hoverIcon={PencilLine} className="h-3 w-3" />Edit</button></td>}
     </tr>
   )
@@ -422,7 +421,7 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: Fina
       </div>
       {row.purchasedProducts && <p className="line-clamp-2 text-sm text-text">{row.purchasedProducts}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{row.paymentStatus}</span>
+        <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{statusLabel(row.paymentStatus)}</span>
         {row.overdue && <span className="inline-flex whitespace-nowrap rounded-full border border-red-200 bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Overdue</span>}
         {row.paymentDate && <span className="text-xs text-text-muted">Paid {formatDate(row.paymentDate)}</span>}
         {!row.paymentDate && row.effectiveDueDate && (row.overdue || row.paymentStatus === 'Unpaid') && <span className="text-xs text-text-muted">Due {formatDate(row.effectiveDueDate)}</span>}
@@ -463,14 +462,17 @@ function EditRow({ draft, setDraft, isNew, options, overdueDays, saving, uploadi
 
   return (
     <tr className="border-b border-border bg-orange-50/40 align-top">
-      <td className="px-3 py-3"><input aria-label="Patient name" value={draft.patientName} onChange={set('patientName')} className={`${INPUT_CLASS} min-w-28`} placeholder="Patient" /></td>
-      <td className="px-3 py-3"><input aria-label="Order number" value={draft.orderNo} onChange={set('orderNo')} className={`${INPUT_CLASS} min-w-28`} placeholder="Order No." /></td>
+      <td className="px-3 py-3"><div className="min-w-44 space-y-1">
+        <input aria-label="Patient name" value={draft.patientName} onChange={set('patientName')} className={INPUT_CLASS} placeholder="Patient" />
+        <select aria-label="Assigned doctor" value={draft.doctorAccountId} onChange={set('doctorAccountId')} className={INPUT_CLASS}><option value="">{isNew ? 'Select doctor' : 'Not linked'}</option>{options.doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}{doctor.clinicName ? ` · ${doctor.clinicName}` : ''}</option>)}</select>
+        <input aria-label="Order number" value={draft.orderNo} onChange={set('orderNo')} className={INPUT_CLASS} placeholder="Order No." />
+      </div></td>
       <td className="px-3 py-3"><select aria-label="Category" value={draft.category} onChange={set('category')} className={`${INPUT_CLASS} min-w-28`}>{withCurrent(options.categories, draft.category).map((option) => <option key={option} value={option}>{categoryLabel(option)}</option>)}</select></td>
       <td className="px-3 py-3"><input aria-label="Purchased products" value={draft.purchasedProducts} onChange={set('purchasedProducts')} className={`${INPUT_CLASS} min-w-36`} placeholder="Products" /></td>
       <td className="px-3 py-3"><div className="flex min-w-36 gap-1"><select aria-label="Currency" value={draft.originalCurrency} onChange={set('originalCurrency')} className={`${INPUT_CLASS} w-16 shrink-0`}><option value="">—</option>{FINANCE_CURRENCIES.map((option) => <option key={option} value={option}>{option}</option>)}</select><input aria-label="Original price" inputMode="decimal" value={draft.originalPrice} onChange={set('originalPrice')} className={`${INPUT_CLASS} text-right`} placeholder="0" /></div></td>
       <td className="px-3 py-3"><div className="relative min-w-20"><input aria-label="Discount percent" inputMode="decimal" value={draft.discount} onChange={set('discount')} className={`${INPUT_CLASS} pr-6 text-right`} placeholder="0" /><span className="pointer-events-none absolute right-2 top-2 text-xs text-text-muted">%</span></div></td>
       <td className="whitespace-nowrap px-3 py-3 text-right"><p className="pt-1.5 text-sm font-semibold text-text">{formatMoney(total, draft.originalCurrency || null)}</p><p className="mt-0.5 text-[10px] text-text-muted">Auto: price × (1 − discount)</p></td>
-      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><select aria-label="Payment status" value={draft.paymentStatus} onChange={set('paymentStatus')} className={INPUT_CLASS}>{withCurrent(options.paymentStatuses, draft.paymentStatus).map((option) => <option key={option} value={option}>{option}</option>)}</select><DateField label="Paid on" value={draft.paymentDate} onChange={set('paymentDate')} /></div></td>
+      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><select aria-label="Payment status" value={draft.paymentStatus} onChange={set('paymentStatus')} className={INPUT_CLASS}>{withCurrent(options.paymentStatuses, draft.paymentStatus).map((option) => <option key={option} value={option}>{statusLabel(option)}</option>)}</select><DateField label="Paid on" value={draft.paymentDate} onChange={set('paymentDate')} /></div></td>
       <td className="px-3 py-3"><div className="min-w-36 space-y-1"><DateField label="Due date" value={draft.dueDate} onChange={set('dueDate')} /><p className="text-[10px] text-text-muted">{draft.dueDate ? 'Custom due date' : autoDue ? `Blank = ${formatDate(autoDue)}` : `Blank = invoice date + ${overdueDays} days`}</p></div></td>
       <td className="px-3 py-3"><div className="min-w-44 space-y-1">
         <input aria-label="Invoice number" value={draft.invoiceNo} onChange={set('invoiceNo')} className={INPUT_CLASS} placeholder="Invoice No." />
@@ -480,7 +482,6 @@ function EditRow({ draft, setDraft, isNew, options, overdueDays, saving, uploadi
           : <label className={`${IDESIGN_VIEW_BUTTON_CLASS} cursor-pointer ${uploading ? 'opacity-50' : ''}`}><MorphIcon icon={Upload} className="h-3 w-3" />{uploading ? 'Uploading...' : 'Upload invoice'}<input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) onUpload(file); event.target.value = '' }} /></label>}
       </div></td>
       <td className="px-3 py-3"><input aria-label="Payment link" type="url" value={draft.paymentLink} onChange={set('paymentLink')} className={`${INPUT_CLASS} min-w-40`} placeholder="https://" /></td>
-      <td className="px-3 py-3"><select aria-label="Assigned doctor" value={draft.doctorAccountId} onChange={set('doctorAccountId')} className={`${INPUT_CLASS} min-w-40`}><option value="">{isNew ? 'Select doctor' : 'Not linked'}</option>{options.doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}{doctor.clinicName ? ` · ${doctor.clinicName}` : ''}</option>)}</select></td>
       <td className="px-3 py-3"><div className="flex flex-col items-end gap-1.5">
         <button type="button" onClick={onSave} disabled={saving || uploading || !draft.patientName.trim() || (isNew && !draft.doctorAccountId)} className={`${IDESIGN_APPROVE_BUTTON_CLASS} gap-1.5`}><MorphIcon icon={Save} className="h-3 w-3" />{saving ? 'Saving...' : isNew ? 'Create' : 'Save'}</button>
         <button type="button" onClick={onCancel} disabled={saving} className="inline-flex h-8 items-center gap-1 rounded-card px-2 text-[11px] font-semibold text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={X} className="h-3 w-3" />Cancel</button>
@@ -529,6 +530,18 @@ function MonthCards({ summary, loading, status, onStatus }: { summary: FinanceMo
 
 function FilterSelect({ label, value, options, format = (option) => option, onChange }: { label: string; value: string; options: string[]; format?: (option: string) => string; onChange: (value: string) => void }) {
   return <label><span className="sr-only">{label}</span><select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 w-full rounded-card border border-border bg-surface px-3 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10"><option value="">All {label.toLowerCase()}</option>{options.map((option) => <option key={option} value={option}>{format(option)}</option>)}</select></label>
+}
+
+/** Patient name (links to the order), then doctor and order number in small grey text. */
+function PatientCell({ row, area, showDoctor }: { row: FinanceRow; area: Area; showDoctor: boolean }) {
+  const href = financeOrderHref(row, area)
+  return <div className="min-w-36">
+    {href
+      ? <a href={href} className="text-sm font-medium text-text underline decoration-border underline-offset-4 hover:decoration-text" title="Open order">{row.patientName || 'Open order'}</a>
+      : <p className="text-sm font-medium text-text">{row.patientName}</p>}
+    {showDoctor && row.doctorName && <p className="mt-0.5 text-xs text-text-muted">{row.doctorName}{!row.doctorAccountId && ' (unlinked)'}</p>}
+    {row.orderNo && <p className="mt-0.5 text-xs text-text-muted">{row.orderNo}</p>}
+  </div>
 }
 
 function OrderLink({ row, area }: { row: FinanceRow; area: Area }) {
