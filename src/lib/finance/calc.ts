@@ -124,8 +124,8 @@ function sumMoney(rows: { currency: string | null; amount: number | null }[]): F
 }
 
 /**
- * This month's money. "Due" is everything invoiced in the month (Paid or Unpaid); "Unpaid" is the part of it
- * still open. "Paid" is money received in the month, by payment date, whichever month it was invoiced in.
+ * This month's money. "Due" is everything invoiced in the month (Paid or Unpaid). "Paid" is money received in
+ * the month, by payment date, whichever month it was invoiced in. "Unpaid" is every Unpaid row, from any month.
  * Free and not-yet-invoiced rows owe nothing, so they are left out. Amounts are summed per currency.
  */
 export function buildFinanceMonthSummary(
@@ -135,6 +135,6 @@ export function buildFinanceMonthSummary(
   const billed = rows.filter((row) => row.invoiceDate?.startsWith(month) && (row.paymentStatus === 'Paid' || row.paymentStatus === 'Unpaid'))
   const money = (list: typeof rows) => sumMoney(list.map((row) => ({ currency: row.currency, amount: displayFinanceTotal(row) })))
   const paid = rows.filter((row) => row.paymentStatus === 'Paid' && row.paymentDate?.startsWith(month))
-  const unpaid = billed.filter((row) => row.paymentStatus === 'Unpaid')
+  const unpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
   return { month, total: money(billed), paid: money(paid), unpaid: money(unpaid), counts: { total: billed.length, paid: paid.length, unpaid: unpaid.length } }
 }

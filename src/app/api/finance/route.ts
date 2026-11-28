@@ -51,8 +51,8 @@ export async function GET(request: Request) {
   const month = today.slice(0, 7)
   const monthStart = `${month}-01`
   const inMonth = (column: AnyColumn) => sql`(${column} >= ${monthStart}::date and ${column} < (${monthStart}::date + interval '1 month'))`
-  // Invoiced this month (Due, Unpaid) or paid this month (Paid, by payment date).
-  const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate)))
+  // Invoiced this month (Due), paid this month (Paid, by payment date), or still Unpaid from any month.
+  const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate), eq(idesignOrders.paymentStatus, 'Unpaid')))
   if (category) conditions.push(eq(idesignOrders.category, category))
   if (status) conditions.push(eq(idesignOrders.paymentStatus, status))
   if (overdueOnly) conditions.push(financeOverdueCondition(overdueDays, today))

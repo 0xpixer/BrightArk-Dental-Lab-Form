@@ -191,7 +191,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const monthCardFilters = (card: MonthCardKey): { status: string; filters: FinanceListFilters } => {
     const range = monthRange ?? { from: '', to: '' }
     if (card === 'paid') return { status: 'Paid', filters: { paidFrom: range.from, paidTo: range.to } }
-    if (card === 'unpaid') return { status: 'Unpaid', filters: { invoiceFrom: range.from, invoiceTo: range.to } }
+    if (card === 'unpaid') return { status: 'Unpaid', filters: {} }
     return { status: '', filters: { invoiced: true, invoiceFrom: range.from, invoiceTo: range.to } }
   }
   const sameDates = (a: FinanceListFilters, b: FinanceListFilters) => !!a.invoiced === !!b.invoiced && (a.invoiceFrom ?? '') === (b.invoiceFrom ?? '') && (a.invoiceTo ?? '') === (b.invoiceTo ?? '') && (a.paidFrom ?? '') === (b.paidFrom ?? '') && (a.paidTo ?? '') === (b.paidTo ?? '')
@@ -532,7 +532,7 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
   const cards = [
     { key: 'total', label: 'Due this month', hint: 'Show invoices issued this month', basis: 'by invoice date', amounts: summary.total, count: summary.counts.total, accent: 'bg-text' },
     { key: 'paid', label: 'Paid this month', hint: 'Show payments received this month', basis: 'by payment date', amounts: summary.paid, count: summary.counts.paid, accent: 'bg-green-500' },
-    { key: 'unpaid', label: 'Unpaid this month', hint: 'Show unpaid invoices issued this month', basis: 'by invoice date', amounts: summary.unpaid, count: summary.counts.unpaid, accent: 'bg-primary' },
+    { key: 'unpaid', label: 'Unpaid', hint: 'Show all unpaid invoices', basis: 'All unpaid invoices', amounts: summary.unpaid, count: summary.counts.unpaid, accent: 'bg-primary' },
   ] as const
   return <section aria-label={`${monthName} invoices`} className="grid gap-3 sm:grid-cols-3">
     {cards.map((card) => {
@@ -543,7 +543,7 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
           <span className="shrink-0 whitespace-nowrap text-xs text-text-muted">{card.count} invoice{card.count === 1 ? '' : 's'}</span>
         </span>
         <span className="mt-2 block text-2xl font-semibold tabular-nums text-text">{card.amounts.length ? formatMonthMoney(card.amounts[0]) : '0'}</span>
-        <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : `${monthName} · ${card.basis}`}</span>
+        <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : card.key === 'unpaid' ? card.basis : `${monthName} · ${card.basis}`}</span>
       </>
       return <button key={card.key} type="button" aria-pressed={isActive} title={isActive ? 'Show all records' : card.hint} onClick={() => onSelect(card.key)} className={`block w-full rounded-card border bg-surface p-4 text-left transition-colors hover:border-neutral-400 ${isActive ? 'border-text ring-2 ring-text/10' : 'border-border'}`}>{body}</button>
     })}
