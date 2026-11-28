@@ -398,6 +398,8 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
         </div>
       </section>
 
+      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title="Aligner payments" tab="aligners" links={links} />}
+
       <section className="space-y-2.5">
         <SectionHeading>Clear Aligner Cases</SectionHeading>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -410,8 +412,6 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
             : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(ALIGNER_LIST, { ...scope, progress: 'Approved' })} loading={loading} />}
         </div>
       </section>
-
-      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title="Aligner payments" tab="aligners" links={links} />}
 
       <div className={`grid gap-5 ${showTargets ? 'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
         <Panel title="Needs follow-up" subtitle={loading ? 'Loading…' : attention ? 'Oldest first in each group · right now' : 'Nothing is stuck'} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
