@@ -265,6 +265,25 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     }
   }
 
+  async function deleteRecord() {
+    if (!draft || editingId === null || editingId === NEW_ROW_ID) return
+    if (!window.confirm(`Delete the finance record for ${draft.patientName || 'this patient'}? This can't be undone.`)) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/finance/${editingId}`, { method: 'DELETE' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error ?? 'Could not delete the record')
+      setNotice('Finance record deleted')
+      cancelEdit()
+      await load()
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete the record')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function uploadInvoice(file: File) {
     setUploading(true)
     setError('')
@@ -351,7 +370,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                 : displayRows.length === 0
                   ? <tr><td colSpan={columnCount} className="px-4 py-12 text-center text-sm text-text-muted">No matching records</td></tr>
                   : displayRows.map((row) => editingId === row.id && draft
-                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onUpload={uploadInvoice} />
+                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onDelete={deleteRecord} onUpload={uploadInvoice} />
                     : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} />)}
             </tbody>
           </table>
@@ -429,7 +448,7 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: Fina
   )
 }
 
-function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, onCancel, onUpload }: {
+function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, onCancel, onDelete, onUpload }: {
   draft: Draft
   setDraft: (updater: (current: Draft | null) => Draft | null) => void
   isNew: boolean
@@ -438,6 +457,7 @@ function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, o
   uploading: boolean
   onSave: () => void
   onCancel: () => void
+  onDelete: () => void
   onUpload: (file: File) => void
 }) {
   const set = (field: keyof Draft) => (event: { target: { value: string } }) => {
@@ -472,6 +492,7 @@ function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, o
       <td className="px-3 py-3"><div className="flex flex-col items-end gap-1.5">
         <button type="button" onClick={onSave} disabled={saving || uploading || !draft.patientName.trim() || (isNew && !draft.doctorAccountId)} className={`${IDESIGN_APPROVE_BUTTON_CLASS} gap-1.5`}><MorphIcon icon={Save} className="h-3 w-3" />{saving ? 'Saving...' : isNew ? 'Create' : 'Save'}</button>
         <button type="button" onClick={onCancel} disabled={saving} className="inline-flex h-8 items-center gap-1 rounded-card px-2 text-[11px] font-semibold text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={X} className="h-3 w-3" />Cancel</button>
+        {!isNew && <button type="button" onClick={onDelete} disabled={saving} className="inline-flex h-8 items-center gap-1 rounded-card px-2 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"><MorphIcon icon={Trash2} className="h-3 w-3" />Delete</button>}
       </div></td>
     </tr>
   )

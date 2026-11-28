@@ -49,3 +49,25 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   await syncImportedIDesignCases([id])
   return NextResponse.json({ success: true })
 }
+
+/** Admins delete outdated records. A record that an imported clear aligner case was built from is kept, since deleting it would delete that case too. */
+export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
+  const { session, error } = await requireSession()
+  if (error) return error
+  if (!canManageFinance(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const id = Number(params.id)
+  if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
+
+  const db = getDb()
+  const [existing] = await db.select({ id: idesignOrders.id }).from(idesignOrders).where(eq(idesignOrders.id, id)).limit(1)
+  if (!existing) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
+
+  const [importedCase] = await db.select({ orderNo: idesignCases.orderNo }).from(idesignCases).where(eq(idesignCases.importedOrderId, id)).limit(1)
+  if (importedCase) {
+    return NextResponse.json({ error: `This record can't be deleted: clear aligner case ${importedCase.orderNo} was created from it and would be deleted too` }, { status: 409 })
+  }
+
+  await db.delete(idesignOrders).where(eq(idesignOrders.id, id))
+  return NextResponse.json({ success: true })
+}
