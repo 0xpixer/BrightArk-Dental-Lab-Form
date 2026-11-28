@@ -209,7 +209,7 @@ export function CrmCreateSheet({ viewer, options, defaultSalesId, onClose, onCre
             <label className="block"><span className={label}>Last name *</span><input required maxLength={100} value={draft.lastName} onChange={(event) => set('lastName')(event.target.value)} className={CRM_FIELD_INPUT_CLASS} placeholder="Tan" /></label>
             <label className="col-span-2 block sm:col-span-1"><span className={label}>First name</span><input maxLength={100} value={draft.firstName} onChange={(event) => set('firstName')(event.target.value)} className={CRM_FIELD_INPUT_CLASS} placeholder="Jane" /></label>
           </div>
-          <label className="block"><span className={label}>Email</span><input type="email" maxLength={254} value={draft.email} onChange={(event) => set('email')(event.target.value)} className={CRM_FIELD_INPUT_CLASS} placeholder="name@clinic.com" /></label>
+          <label className="block"><span className={label}>Email *</span><input required type="email" maxLength={254} value={draft.email} onChange={(event) => set('email')(event.target.value)} className={CRM_FIELD_INPUT_CLASS} placeholder="name@clinic.com" /></label>
           <EmailHints check={emailCheck} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block"><span className={label}>Phone</span><input type="tel" maxLength={60} value={draft.phone} onChange={(event) => set('phone')(event.target.value)} className={CRM_FIELD_INPUT_CLASS} /></label>
@@ -236,7 +236,7 @@ export function CrmCreateSheet({ viewer, options, defaultSalesId, onClose, onCre
         </div>
         <footer className="flex justify-end gap-2 border-t border-border px-4 py-3">
           <button type="button" onClick={onClose} className="h-11 rounded-card border border-border px-4 text-sm font-medium text-text hover:bg-bg md:h-10">Cancel</button>
-          <button type="submit" disabled={saving || blocked || !draft.lastName.trim() || (viewer.canChooseOwner && !draft.salesId)} className="inline-flex h-11 items-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />{saving ? 'Adding…' : 'Add doctor'}</button>
+          <button type="submit" disabled={saving || blocked || !draft.lastName.trim() || !draft.email.trim() || (viewer.canChooseOwner && !draft.salesId)} className="inline-flex h-11 items-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />{saving ? 'Adding…' : 'Add doctor'}</button>
         </footer>
       </form>
     </Sheet>

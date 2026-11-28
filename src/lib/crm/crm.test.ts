@@ -50,6 +50,8 @@ test('input validation normalises emails, tags and dates', () => {
   assert.equal(created.status, 'lead')
   assert.equal(crmCreateSchema.safeParse({ fullName: '' }).success, false)
   assert.equal(crmCreateSchema.safeParse({ firstName: 'Jane' }).success, false, 'last name is required')
+  assert.equal(crmCreateSchema.safeParse({ lastName: 'Tan' }).success, false, 'email is required')
+  assert.equal(crmCreateSchema.safeParse({ lastName: 'Tan', email: '  ' }).success, false, 'blank email is rejected')
   assert.equal(crmPatchSchema.safeParse({ email: 'not-an-email' }).success, false)
   assert.equal(crmPatchSchema.safeParse({ nextFollowUp: '2026-02-30x' }).success, false)
   assert.equal(crmPatchSchema.safeParse({ status: 'won' }).success, false)
@@ -103,10 +105,10 @@ test('Tag discounts: Regular 0%, Member 30%, VIP 40%; none set for OEM / Distrib
 })
 
 test('CRM names: prefix / first / last in, display name composed', () => {
-  const created = crmCreateSchema.parse({ namePrefix: 'Prof', lastName: ' Tan ', firstName: ' Mei  Ling ' })
+  const created = crmCreateSchema.parse({ namePrefix: 'Prof', lastName: ' Tan ', firstName: ' Mei  Ling ', email: 'tan@clinic.com' })
   assert.deepEqual([created.namePrefix, created.firstName, created.lastName, created.fullName], ['Prof', 'Mei  Ling', 'Tan', 'Prof Mei  Ling Tan'.replace(/\s+/g, ' ')])
-  assert.equal(crmCreateSchema.parse({ lastName: 'Loke' }).fullName, 'Dr Loke', 'title defaults to Dr')
-  assert.equal(crmCreateSchema.parse({ fullName: 'drg. Putri Lestari' }).lastName, 'Lestari', 'legacy single name is split')
+  assert.equal(crmCreateSchema.parse({ lastName: 'Loke', email: 'loke@clinic.com' }).fullName, 'Dr Loke', 'title defaults to Dr')
+  assert.equal(crmCreateSchema.parse({ fullName: 'drg. Putri Lestari', email: 'putri@clinic.com' }).lastName, 'Lestari', 'legacy single name is split')
   assert.equal(crmPatchSchema.safeParse({ namePrefix: 'Sir' }).success, false)
   const current = { namePrefix: 'Dr', firstName: 'Andi', lastName: 'Wijaya', fullName: 'Dr Andi Wijaya' }
   assert.deepEqual(crmNameUpdate({ status: 'active' } as never, current), {})

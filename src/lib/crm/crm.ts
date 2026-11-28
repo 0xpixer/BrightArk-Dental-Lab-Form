@@ -239,6 +239,10 @@ export const crmCreateSchema = z.object({
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Last name is required' })
     return z.NEVER
   }
+  if (!input.email) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['email'], message: 'Email is required' })
+    return z.NEVER
+  }
   return { ...input, ...name, fullName: composeFullName(name) }
 })
 
