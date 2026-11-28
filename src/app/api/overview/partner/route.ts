@@ -7,7 +7,7 @@ import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { getIDesignCaseAccessCondition } from '@/lib/idesign/access'
 import { dateInTimezone } from '@/lib/idesign/schedule'
 import { financeTabForCategory, FINANCE_CATEGORY_TABS } from '@/lib/finance/calc'
-import { getFinanceScope } from '@/lib/finance/server'
+import { financeNotCanceledCondition, getFinanceScope } from '@/lib/finance/server'
 import { loadFinanceGate } from '@/lib/finance/accessServer'
 import { getDoctorProfile, getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesDoctors, getSalesOrderAccessCondition } from '@/lib/sales/access'
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
     getFinanceScope(userId, role),
     isPortalRole(role) ? loadFinanceGate(userId, role).then((result) => result.gate) : Promise.resolve(null),
   ])
-  const financeConditions: SQL[] = []
+  const financeConditions: SQL[] = [financeNotCanceledCondition()]
   if (financeScope) financeConditions.push(financeScope)
   if (doctorId && isSalesRole(role)) financeConditions.push(eq(idesignOrders.doctorAccountId, doctorId))
   const financeRows = await db.select({

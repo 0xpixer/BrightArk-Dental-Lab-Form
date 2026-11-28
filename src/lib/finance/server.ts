@@ -26,6 +26,16 @@ export async function getFinanceScope(userId: number, role: string) {
   return buildFinanceScope({ role })
 }
 
+/**
+ * Finance hides rows whose aligner case is Canceled (linked by case_id, or the case imported from the row)
+ * or whose Dental Lab order is canceled.
+ */
+export function financeNotCanceledCondition() {
+  return sql`(${idesignOrders.latestProgress} <> 'Canceled'
+    and not exists (select 1 from idesign_cases canceled_case where (canceled_case.id = ${idesignOrders.caseId} or canceled_case.imported_order_id = ${idesignOrders.id}) and canceled_case.latest_progress = 'Canceled')
+    and not exists (select 1 from orders canceled_order where canceled_order.id = ${idesignOrders.dentalOrderId} and canceled_order.status = 'canceled'))`
+}
+
 /** SQL for "Unpaid and past its due date", matching isFinanceOverdue. */
 export function financeOverdueCondition(today: string) {
   return and(
