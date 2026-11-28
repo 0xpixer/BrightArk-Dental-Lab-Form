@@ -186,6 +186,22 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     window.history.replaceState(null, '', url)
   }
 
+  // Each month card filters the table to exactly the rows it counts (see buildFinanceMonthSummary).
+  const monthRange = summary ? monthBounds(summary.month) : null
+  const monthCardFilters = (card: MonthCardKey): { status: string; filters: FinanceListFilters } => {
+    const range = monthRange ?? { from: '', to: '' }
+    if (card === 'paid') return { status: 'Paid', filters: { paidFrom: range.from, paidTo: range.to } }
+    if (card === 'unpaid') return { status: 'Unpaid', filters: { invoiceFrom: range.from, invoiceTo: range.to } }
+    return { status: '', filters: { invoiced: true, invoiceFrom: range.from, invoiceTo: range.to } }
+  }
+  const sameDates = (a: FinanceListFilters, b: FinanceListFilters) => !!a.invoiced === !!b.invoiced && (a.invoiceFrom ?? '') === (b.invoiceFrom ?? '') && (a.invoiceTo ?? '') === (b.invoiceTo ?? '') && (a.paidFrom ?? '') === (b.paidFrom ?? '') && (a.paidTo ?? '') === (b.paidTo ?? '')
+  const activeMonthCard = monthRange ? MONTH_CARD_KEYS.find((card) => { const target = monthCardFilters(card); return target.status === status && sameDates(target.filters, linkFilters) }) ?? null : null
+  function selectMonthCard(card: MonthCardKey) {
+    const keep = { ...linkFilters, invoiced: undefined, invoiceFrom: undefined, invoiceTo: undefined, paidFrom: undefined, paidTo: undefined }
+    if (activeMonthCard === card) { setStatus(''); setLinkFilters(keep) } else { const target = monthCardFilters(card); setStatus(target.status); setLinkFilters({ ...keep, ...target.filters }) }
+    setPage(1)
+  }
+
   function updateFilter<T>(setter: (value: T) => void, value: T) {
     setter(value)
     setPage(1)
@@ -303,7 +319,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
         {FINANCE_TABS.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => changeTab(value)} className={`h-10 shrink-0 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-semibold transition-colors sm:px-4 sm:text-sm ${tab === value ? 'border-primary text-text' : 'border-transparent text-text-muted hover:text-text'}`}>{TAB_LABELS[value]}</button>)}
       </div>
 
-      <MonthCards summary={summary} loading={loading && !summary} status={status} onStatus={(value) => updateFilter(setStatus, value)} />
+      <MonthCards summary={summary} loading={loading && !summary} active={activeMonthCard} onSelect={selectMonthCard} />
 
       <section className="rounded-card border border-border bg-surface p-3">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -499,19 +515,28 @@ function formatMonthMoney({ currency, amount }: FinanceMoney) {
   return currency === '—' ? number : `${currency} ${number}`
 }
 
-/** This month's invoiced total, paid and unpaid. Paid and Unpaid double as status filters. */
-function MonthCards({ summary, loading, status, onStatus }: { summary: FinanceMonthSummary | null; loading: boolean; status: string; onStatus: (value: string) => void }) {
+const MONTH_CARD_KEYS = ['total', 'paid', 'unpaid'] as const
+type MonthCardKey = typeof MONTH_CARD_KEYS[number]
+
+/** First and last day of a YYYY-MM month. */
+function monthBounds(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  return { from: `${month}-01`, to: new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10) }
+}
+
+/** This month's invoiced total, paid and unpaid. Each card filters the table to the rows it counts. */
+function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMonthSummary | null; loading: boolean; active: MonthCardKey | null; onSelect: (card: MonthCardKey) => void }) {
   if (loading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((key) => <div key={key} className="h-[104px] animate-pulse rounded-card border border-border bg-surface" />)}</div>
   if (!summary) return null
   const monthName = new Date(`${summary.month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const cards = [
-    { key: 'total', label: 'Due this month', hint: 'Invoiced this month', basis: 'by invoice date', amounts: summary.total, count: summary.counts.total, filter: null, accent: 'bg-text' },
-    { key: 'paid', label: 'Paid this month', hint: 'Show paid', basis: 'by payment date', amounts: summary.paid, count: summary.counts.paid, filter: 'Paid', accent: 'bg-green-500' },
-    { key: 'unpaid', label: 'Unpaid this month', hint: 'Show unpaid', basis: 'by invoice date', amounts: summary.unpaid, count: summary.counts.unpaid, filter: 'Unpaid', accent: 'bg-primary' },
+    { key: 'total', label: 'Due this month', hint: 'Show invoices issued this month', basis: 'by invoice date', amounts: summary.total, count: summary.counts.total, accent: 'bg-text' },
+    { key: 'paid', label: 'Paid this month', hint: 'Show payments received this month', basis: 'by payment date', amounts: summary.paid, count: summary.counts.paid, accent: 'bg-green-500' },
+    { key: 'unpaid', label: 'Unpaid this month', hint: 'Show unpaid invoices issued this month', basis: 'by invoice date', amounts: summary.unpaid, count: summary.counts.unpaid, accent: 'bg-primary' },
   ] as const
   return <section aria-label={`${monthName} invoices`} className="grid gap-3 sm:grid-cols-3">
     {cards.map((card) => {
-      const active = card.filter !== null && status === card.filter
+      const isActive = active === card.key
       const body = <>
         <span className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted"><span className={`h-2 w-2 shrink-0 rounded-full ${card.accent}`} /><span className="truncate">{card.label}</span></span>
@@ -520,10 +545,7 @@ function MonthCards({ summary, loading, status, onStatus }: { summary: FinanceMo
         <span className="mt-2 block text-2xl font-semibold tabular-nums text-text">{card.amounts.length ? formatMonthMoney(card.amounts[0]) : '0'}</span>
         <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : `${monthName} · ${card.basis}`}</span>
       </>
-      const className = `block w-full rounded-card border bg-surface p-4 text-left transition-colors ${active ? 'border-text ring-2 ring-text/10' : 'border-border'}`
-      return card.filter === null
-        ? <div key={card.key} className={className}>{body}</div>
-        : <button key={card.key} type="button" aria-pressed={active} title={active ? 'Show all statuses' : card.hint} onClick={() => onStatus(active ? '' : card.filter!)} className={`${className} hover:border-neutral-400`}>{body}</button>
+      return <button key={card.key} type="button" aria-pressed={isActive} title={isActive ? 'Show all records' : card.hint} onClick={() => onSelect(card.key)} className={`block w-full rounded-card border bg-surface p-4 text-left transition-colors hover:border-neutral-400 ${isActive ? 'border-text ring-2 ring-text/10' : 'border-border'}`}>{body}</button>
     })}
   </section>
 }
