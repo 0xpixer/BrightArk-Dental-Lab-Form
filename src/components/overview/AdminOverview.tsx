@@ -9,6 +9,7 @@ import {
   BadgeCheck,
   CalendarRange,
   ChartColumn,
+  ChevronDown,
   ChevronRight,
   Hourglass,
   ReceiptText,
@@ -330,17 +331,26 @@ function Delta({ current, previous, period, noun = 'cases' }: { current: number;
   return <span className={`inline-flex items-center gap-0.5 ${change > 0 ? 'text-green-700' : 'text-red-600'}`}><MorphIcon icon={change > 0 ? ArrowUpRight : ArrowDownRight} className="h-3 w-3" />{Math.abs(change)}% vs {label} ({previous})</span>
 }
 
-function SectionHeading({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+/** Row heading. With onToggle the title becomes a button that opens and closes the row. */
+function SectionHeading({ children, hint, open, onToggle }: { children: ReactNode; hint?: ReactNode; open?: boolean; onToggle?: () => void }) {
+  const title = <><span className="h-3.5 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />{children}</>
   return (
     <div className="flex min-h-6 items-center justify-between gap-3 px-0.5">
-      <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted"><span className="h-3.5 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />{children}</h2>
+      <h2 className={`text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted ${onToggle ? 'min-w-0 flex-1' : 'flex items-center gap-2'}`}>
+        {onToggle
+          ? <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 text-left uppercase hover:text-text">
+              {title}
+              <MorphIcon icon={ChevronDown} className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} />
+            </button>
+          : title}
+      </h2>
       {hint && <div className="flex min-w-0 items-center gap-2 truncate text-[11px] text-text-muted">{hint}</div>}
     </div>
   )
 }
 
 /** Period tiles for one Finance tab. Invoiced and Unpaid go by invoice date, Paid by payment date, Overdue is right now. */
-function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = true }: { finance: FinancePayload | null; loading: boolean; title: string; tab: 'aligners' | 'dental' | 'devices'; links: LinkContext; categoryScope?: boolean }) {
+function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = true, open = true, onToggle }: { finance: FinancePayload | null; loading: boolean; title: string; tab: 'aligners' | 'dental' | 'devices'; links: LinkContext; categoryScope?: boolean; open?: boolean; onToggle?: () => void }) {
   if (!finance && !loading) return null
   const period = links.period
   const scope = { ...links.scope, category: categoryScope ? links.scope.category : '', tab }
@@ -352,13 +362,13 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
       <SectionHeading hint={<>
         <span className="truncate">{period?.label}{finance ? ` · ${finance.counts.notInvoiced} not yet invoiced` : ''}</span>
         <Link href={financeListHref(FINANCE, scope)} className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-text hover:underline">Finance<MorphIcon icon={ChevronRight} className="h-3 w-3" /></Link>
-      </>}>{title}</SectionHeading>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      </>} open={open} onToggle={onToggle}>{title}</SectionHeading>
+      {open && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Invoiced" value={finance?.counts.invoiced ?? 0} hint={amounts(finance?.invoiced, 'by invoice date')} icon={ReceiptText} href={financeListHref(FINANCE, { ...scope, invoiced: true, ...invoiceRange })} loading={loading} />
         <KpiCard label="Paid" value={finance?.counts.paid ?? 0} hint={amounts(finance?.paid, 'by payment date')} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />
         <KpiCard label="Unpaid" value={finance?.counts.unpaid ?? 0} hint={amounts(finance?.unpaid, 'invoiced in period')} icon={Hourglass} href={financeListHref(FINANCE, { ...scope, status: 'Unpaid', ...invoiceRange })} loading={loading} />
         <KpiCard label="Overdue" value={overdue} hint={amounts(finance?.overdue, 'right now')} icon={TriangleAlert} href={financeListHref(FINANCE, { ...scope, overdue: true })} accent={overdue > 0} loading={loading} />
-      </div>
+      </div>}
     </section>
   )
 }
@@ -367,6 +377,9 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
 
 function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayload | null; loading: boolean; links: LinkContext; onEditTargets: () => void }) {
   const [showRegistered, setShowRegistered] = useState(false)
+  // The first row starts open; the others open and close from their headings.
+  const [openRows, setOpenRows] = useState({ overview: true, payments: false, cases: false })
+  const toggleRow = (row: keyof typeof openRows) => setOpenRows((current) => ({ ...current, [row]: !current[row] }))
   const aligners = data?.aligners
   const totals = aligners?.totals
   const queues = (aligners?.queues ?? []).filter((item) => item.count > 0)
@@ -388,20 +401,20 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   return (
     <div className="space-y-5">
       <section className="space-y-2.5">
-        <SectionHeading hint={period?.label}>Overview</SectionHeading>
-        <div className={`grid grid-cols-2 gap-3 ${showRegister && showTargets ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
+        <SectionHeading hint={period?.label} open={openRows.overview} onToggle={() => toggleRow('overview')}>Overview</SectionHeading>
+        {openRows.overview && <div className={`grid grid-cols-2 gap-3 ${showRegister && showTargets ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
           {showRegister && <KpiCard label="Register" value={data?.registered?.length ?? 0} hint="New doctor accounts" icon={UserPlus} onClick={() => setShowRegistered(true)} loading={loading} />}
           <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(ALIGNER_LIST, { ...scope, ...created, submitted: true })} loading={loading} />
           <KpiCard label="Approve" value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
           {showTargets && <KpiCard label="Pay" value={paid?.counts.paid ?? 0} hint={paid?.paid.length ? paid.paid.map(formatMoney).join(' · ') : 'No payments received'} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, tab: 'aligners', status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />}
-        </div>
+        </div>}
       </section>
 
-      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title="Aligner payments" tab="aligners" links={links} />}
+      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title="Aligner payments" tab="aligners" links={links} open={openRows.payments} onToggle={() => toggleRow('payments')} />}
 
       <section className="space-y-2.5">
-        <SectionHeading>Clear Aligner Cases</SectionHeading>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <SectionHeading open={openRows.cases} onToggle={() => toggleRow('cases')}>Clear Aligner Cases</SectionHeading>
+        {openRows.cases && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.inDesign ?? 0} in design · ${totals?.all ?? 0} total`} icon={Layers} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, open: true })} loading={loading} />
           <KpiCard label={weekly ? 'New this week' : 'New this month'} value={totals?.newThisMonth ?? 0} hint={totals ? <Delta current={totals.newThisMonth} previous={totals.newLastMonth} period={period} /> : undefined} icon={Sparkles} href={caseListHref(ALIGNER_LIST, { ...scope, ...created })} loading={loading} />
           <KpiCard label={weekly ? 'Approved this week' : 'Approved this month'} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
@@ -409,7 +422,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
           {showTargets
             ? <KpiCard label={weekly ? 'Weekly target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly ? ' · pro-rated' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
             : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(ALIGNER_LIST, { ...scope, progress: 'Approved' })} loading={loading} />}
-        </div>
+        </div>}
       </section>
 
       <div className={`grid gap-5 ${showTargets ? 'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
