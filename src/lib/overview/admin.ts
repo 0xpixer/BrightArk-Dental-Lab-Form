@@ -57,8 +57,8 @@ export interface AdminCaseInput {
   approvedOn?: string | null
 }
 
-/** A paid finance row, for the "paid this month" volume chart. */
-export interface AdminPaymentInput { paidOn: string; category: string }
+/** A paid finance row, for the "paid" volume chart and the sales targets (paid clear aligner cases). */
+export interface AdminPaymentInput { paidOn: string; category: string; salesAccountId?: number | null; /** Counts toward sales targets (the Finance page's Clear Aligners tab). */ aligner?: boolean }
 
 export interface AdminQueueItem {
   id: number
@@ -83,6 +83,7 @@ export interface SalesAccountInput { id: number; name: string }
 
 /**
  * The period (default: this month) drives the New / Submitted / Approved counts, targets and leaderboards.
+ * Sales targets are met by paid clear aligner cases: payments received in the period, by the case's sales account.
  * Active and To approve are counts right now, limited to cases that existed by the end of the period.
  * Queues, the pipeline and the 6-month volume chart are not period based.
  */
@@ -119,10 +120,10 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
   const isNew = (row: AdminCaseInput) => inPeriod(row.createdOn, period)
   const salesRows = salesAccounts.map((account) => {
     const own = cases.filter((row) => row.salesAccountId === account.id)
-    const actual = own.filter(isNew).length
+    const paid = payments.filter((row) => row.aligner && row.salesAccountId === account.id && inPeriod(row.paidOn, period)).length
     const target = periodTarget(targets[account.id] ?? 0, period)
-    return { id: account.id, name: account.name, newThisMonth: actual, active: own.filter((row) => !CLOSED_PROGRESS.has(row.latestProgress)).length, target, percent: target ? Math.round(actual / target * 100) : null }
-  }).sort((left, right) => right.newThisMonth - left.newThisMonth || right.active - left.active || left.name.localeCompare(right.name))
+    return { id: account.id, name: account.name, newThisMonth: own.filter(isNew).length, paid, active: own.filter((row) => !CLOSED_PROGRESS.has(row.latestProgress)).length, target, percent: target ? Math.round(paid / target * 100) : null }
+  }).sort((left, right) => right.paid - left.paid || right.active - left.active || left.name.localeCompare(right.name))
 
   const doctorMap = new Map<string, { id: number | null; name: string; newThisMonth: number; active: number }>()
   for (const row of cases) {
@@ -139,6 +140,7 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
     .slice(0, LEADERBOARD_LIMIT)
 
   const totalTarget = salesRows.reduce((sum, row) => sum + row.target, 0)
+  const totalPaid = salesRows.reduce((sum, row) => sum + row.paid, 0)
   const newThisMonth = cases.filter(isNew).length
   const existing = cases.filter((row) => row.createdOn.slice(0, 10) <= period.end)
   const isSubmitted = (row: AdminCaseInput) => row.latestProgress !== 'Entering Info'
@@ -161,7 +163,7 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
     categories,
     trend,
     volume,
-    targets: { totalTarget, actual: salesRows.reduce((sum, row) => sum + row.newThisMonth, 0), percent: totalTarget ? Math.round(salesRows.reduce((sum, row) => sum + row.newThisMonth, 0) / totalTarget * 100) : null },
+    targets: { totalTarget, actual: totalPaid, percent: totalTarget ? Math.round(totalPaid / totalTarget * 100) : null },
     salesLeaderboard: salesRows,
     doctorLeaderboard: doctorRows,
   }

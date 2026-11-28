@@ -124,7 +124,7 @@ interface AlignerPayload extends BasePayload {
     trend: Array<TrendPoint & { byCategory: Record<string, number> }>
     volume: Record<VolumeView, Array<TrendPoint & { byCategory: Record<string, number> }>>
     targets: { totalTarget: number; actual: number; percent: number | null }
-    salesLeaderboard: Array<Leader & { id: number; target: number; percent: number | null }>
+    salesLeaderboard: Array<Leader & { id: number; paid: number; target: number; percent: number | null }>
     doctorLeaderboard: Leader[]
   }
   registered: RegisteredDoctor[] | null
@@ -449,7 +449,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
 
         {showTargets && (
           <div id="sales-targets" className="scroll-mt-4">
-            <Panel title="Sales targets" subtitle={`New aligner cases vs target · ${period?.label ?? ''}`} icon={Target} action={data?.canManageTargets ? <button type="button" onClick={onEditTargets} className="inline-flex h-8 items-center gap-1.5 rounded-card border border-border px-2.5 text-xs font-semibold text-text hover:bg-bg"><MorphIcon icon={PencilLine} className="h-3.5 w-3.5" />Edit</button> : undefined}>
+            <Panel title="Sales targets" subtitle={`Paid clear aligner cases vs target · ${period?.label ?? ''}`} icon={Target} action={data?.canManageTargets ? <button type="button" onClick={onEditTargets} className="inline-flex h-8 items-center gap-1.5 rounded-card border border-border px-2.5 text-xs font-semibold text-text hover:bg-bg"><MorphIcon icon={PencilLine} className="h-3.5 w-3.5" />Edit</button> : undefined}>
               {loading ? <ListSkeleton rows={4} /> : aligners!.salesLeaderboard.length === 0 ? <EmptyState icon={Target} title="No sales accounts" body="Sales in this country will appear here." /> : (
                 <div>
                   {targets?.totalTarget ? (
@@ -461,10 +461,10 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
                   <ul className="space-y-3.5">
                     {aligners!.salesLeaderboard.map((row) => (
                       <li key={row.id}>
-                        <Link href={caseListHref(ALIGNER_LIST, { ...scope, salesId: String(row.id), ...created })} className="block rounded px-1 py-0.5 hover:bg-bg">
+                        <Link href={financeListHref(FINANCE, { ...scope, tab: 'aligners', status: 'Paid', salesId: String(row.id), ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} className="block rounded px-1 py-0.5 hover:bg-bg">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="min-w-0 truncate font-semibold text-text">{row.name}</span>
-                            <span className="shrink-0 tabular-nums text-text-muted"><b className="text-text">{row.newThisMonth}</b>{row.target ? ` / ${row.target}` : ' · no target'}{row.percent !== null && <span className={`ml-1.5 font-semibold ${row.percent >= 100 ? 'text-green-700' : 'text-text'}`}>{row.percent}%</span>}</span>
+                            <span className="shrink-0 tabular-nums text-text-muted"><b className="text-text">{row.paid}</b>{row.target ? ` / ${row.target}` : ' · no target'}{row.percent !== null && <span className={`ml-1.5 font-semibold ${row.percent >= 100 ? 'text-green-700' : 'text-text'}`}>{row.percent}%</span>}</span>
                           </div>
                           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-bg">
                             <div className={`h-full rounded-full ${row.percent !== null && row.percent >= 100 ? 'bg-green-500' : 'bg-primary'}`} style={{ width: row.target ? `${Math.min(100, row.percent ?? 0)}%` : '0%' }} />
@@ -802,7 +802,7 @@ function TargetsDialog({ rows, onClose, onSaved }: { rows: AlignerPayload['allTa
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="targets-title">
       <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl bg-surface shadow-xl sm:rounded-card">
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-          <div><h2 id="targets-title" className="text-base font-semibold text-text">Monthly sales targets</h2><p className="mt-0.5 text-xs text-text-muted">New clear aligner cases per month. Leave empty for no target.</p></div>
+          <div><h2 id="targets-title" className="text-base font-semibold text-text">Monthly sales targets</h2><p className="mt-0.5 text-xs text-text-muted">Paid clear aligner cases per month. Leave empty for no target.</p></div>
           <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-card hover:bg-bg" aria-label="Close"><MorphIcon icon={X} className="h-4 w-4" /></button>
         </div>
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">

@@ -61,14 +61,21 @@ test('aligner totals follow the period; Active and To approve only count cases t
     adminCase(5, 'Completed', '2026-10-01', '2026-10-10'),
     adminCase(6, 'Lab Designing', '2026-11-17'),
   ]
-  const week = buildAdminAlignerOverview(cases, [{ id: 20, name: 'Sales A' }], { 20: 30 }, now, [], parsePeriod('week:2026-11-23', now))
+  const payments = [
+    { paidOn: '2026-11-24', category: 'iAlign', salesAccountId: 20, aligner: true },
+    { paidOn: '2026-11-25', category: 'iScan', salesAccountId: 20, aligner: false },
+    { paidOn: '2026-11-20', category: 'iAlign', salesAccountId: 20, aligner: true },
+    { paidOn: '2026-11-26', category: 'iAlign', salesAccountId: 99, aligner: true },
+  ]
+  const week = buildAdminAlignerOverview(cases, [{ id: 20, name: 'Sales A' }], { 20: 30 }, now, payments, parsePeriod('week:2026-11-23', now))
   assert.equal(week.totals.newThisMonth, 2)
   assert.equal(week.totals.submitted, 1, 'Entering Info is not submitted')
   assert.equal(week.totals.newLastMonth, 2, 'previous week')
   assert.equal(week.totals.submittedPrevious, 2)
   assert.equal(week.totals.approvedThisMonth, 1)
   assert.equal(week.targets.totalTarget, 7)
-  assert.equal(week.targets.actual, 2)
+  assert.equal(week.targets.actual, 1, 'targets count paid clear aligner cases of the sales account in the period')
+  assert.equal(week.salesLeaderboard[0].paid, 1)
 
   const october = buildAdminAlignerOverview(cases, [], {}, now, [], parsePeriod('month:2026-10', now))
   assert.equal(october.totals.all, 2)

@@ -31,14 +31,21 @@ test('aligner queues use the agreed thresholds', () => {
   assert.equal(overview.totals.active, 7)
 })
 
-test('targets compare new cases this month per sales account', () => {
+test('targets compare paid clear aligner cases this month per sales account', () => {
+  const paidThisMonth = now.toISOString().slice(0, 10)
   const overview = buildAdminAlignerOverview([
     adminCase(1, 'Lab Designing', 1),
     adminCase(2, 'Lab Designing', 1),
     adminCase(3, 'Completed', 1, { createdOn: '2026-10-02' }),
     adminCase(4, 'Lab Designing', 1, { salesAccountId: 21, category: 'iScan' }),
-  ], [{ id: 20, name: 'Sales A' }, { id: 21, name: 'Sales B' }], { 20: 4 }, now)
-  assert.deepEqual(overview.salesLeaderboard.map((row) => [row.name, row.newThisMonth, row.target, row.percent]), [['Sales A', 2, 4, 50], ['Sales B', 1, 0, null]])
+  ], [{ id: 20, name: 'Sales A' }, { id: 21, name: 'Sales B' }], { 20: 4 }, now, [
+    { paidOn: paidThisMonth, category: 'iAlign', salesAccountId: 20, aligner: true },
+    { paidOn: paidThisMonth, category: 'iAlign', salesAccountId: 20, aligner: true },
+    { paidOn: '2026-10-02', category: 'iAlign', salesAccountId: 20, aligner: true },
+    { paidOn: paidThisMonth, category: 'iScan', salesAccountId: 21, aligner: false },
+    { paidOn: paidThisMonth, category: 'iAlign', salesAccountId: 21, aligner: true },
+  ])
+  assert.deepEqual(overview.salesLeaderboard.map((row) => [row.name, row.newThisMonth, row.paid, row.target, row.percent]), [['Sales A', 2, 2, 4, 50], ['Sales B', 1, 1, 0, null]])
   assert.deepEqual(overview.targets, { totalTarget: 4, actual: 3, percent: 75 })
   assert.equal(overview.totals.newLastMonth, 1)
   assert.equal(overview.trend.at(-1)?.byCategory.iScan, 1)

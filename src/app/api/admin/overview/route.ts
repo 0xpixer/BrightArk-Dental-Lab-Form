@@ -192,7 +192,7 @@ export async function GET(request: Request) {
     const scopedFinanceRows = scopeFinance(financeRows).filter((row) => row.category !== 'Dental Lab' && (!category || row.category === category))
     // The Aligner payments panel matches the Finance page's Clear Aligners tab (iAlign only); the case volume chart still uses every category.
     const finance = designer ? null : buildAdminFinance(scopedFinanceRows.filter((row) => financeTabForCategory(row.category) === 'aligners'), today, period)
-    const payments = scopedFinanceRows.flatMap((row) => row.paymentStatus === 'Paid' && row.paymentDate ? [{ paidOn: row.paymentDate, category: row.category }] : [])
+    const payments = scopedFinanceRows.flatMap((row) => row.paymentStatus === 'Paid' && row.paymentDate ? [{ paidOn: row.paymentDate, category: row.category, salesAccountId: row.salesAccountId, aligner: financeTabForCategory(row.category) === 'aligners' }] : [])
 
     return NextResponse.json({
       ...base,
