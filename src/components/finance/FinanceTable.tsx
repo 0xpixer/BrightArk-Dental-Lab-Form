@@ -63,7 +63,6 @@ const INPUT_CLASS = 'h-8 w-full min-w-0 rounded-card border border-border bg-sur
 const STATUS_STYLES: Record<string, string> = {
   Paid: 'border-green-200 bg-green-100 text-green-800',
   Unpaid: 'border-amber-200 bg-amber-100 text-amber-800',
-  Free: 'border-sky-200 bg-sky-100 text-sky-800',
   'Invoice not issue': 'border-border bg-bg text-text-muted',
 }
 /** Display labels for stored payment statuses; the stored value stays unchanged. */

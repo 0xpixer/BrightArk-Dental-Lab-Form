@@ -66,7 +66,7 @@ test('only invoiced Unpaid rows past the 5th of the next month are overdue', () 
   assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-02-01', dueDate: null }, '2026-02-28'), false)
   assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: '2026-01-01', dueDate: '2026-04-01' }, '2026-03-01'), false)
   assert.equal(isFinanceOverdue({ paymentStatus: 'Unpaid', invoiceDate: null, dueDate: null }, '2026-03-01'), false)
-  for (const status of ['Paid', 'Free', 'Invoice not issue']) {
+  for (const status of ['Paid', 'Invoice not issue']) {
     assert.equal(isFinanceOverdue({ paymentStatus: status, invoiceDate: '2025-01-01', dueDate: null }, '2026-03-01'), false)
   }
 })

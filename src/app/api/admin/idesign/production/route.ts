@@ -6,6 +6,7 @@ import { getDb } from '@/lib/db/client'
 import { adminUsers, alignerProduction, idesignCases, idesignOrders, idesignTreatmentCourses } from '@/lib/db/schema'
 import { getIDesignCaseAccessCondition } from '@/lib/idesign/access'
 import { IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
+import { displayFinanceTotal } from '@/lib/finance/calc'
 import { canViewAlignerProduction, nextProductionDue, parseTotalStages } from '@/lib/idesign/production'
 import { nextProductionDueSql, productionToday } from '@/lib/idesign/productionServer'
 
@@ -14,6 +15,8 @@ const PRODUCTION_PROGRESS = IDESIGN_PROGRESS_OPTIONS.slice(IDESIGN_PROGRESS_OPTI
 
 const doctors = alias(adminUsers, 'production_doctor')
 const sales = alias(adminUsers, 'production_sales')
+/** The Finance row created for a new case (imported cases use the joined imported row). */
+const caseFinance = alias(idesignOrders, 'production_case_finance')
 
 export async function GET(request: Request) {
   const { session, error } = await requireSession()
@@ -59,11 +62,14 @@ export async function GET(request: Request) {
     notifiedBatch: alignerProduction.notifiedBatch,
     notifiedAt: alignerProduction.notifiedAt,
     // Finance row: the imported spreadsheet row, or the one created for this order.
-    paymentStatus: sql<string | null>`coalesce(${idesignOrders.paymentStatus},
-      (select finance.payment_status from idesign_orders finance where finance.case_id = ${idesignCases.id} limit 1))`,
+    paymentStatus: sql<string | null>`coalesce(${idesignOrders.paymentStatus}, ${caseFinance.paymentStatus})`,
+    originalPrice: sql<string | null>`coalesce(${idesignOrders.originalPrice}, ${caseFinance.originalPrice})`,
+    discount: sql<string | null>`coalesce(${idesignOrders.discount}, ${caseFinance.discount})`,
+    totalAmount: sql<string | null>`coalesce(${idesignOrders.totalAmount}, ${caseFinance.totalAmount})`,
   }).from(idesignCases)
     .leftJoin(alignerProduction, eq(alignerProduction.caseId, idesignCases.id))
     .leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId))
+    .leftJoin(caseFinance, eq(caseFinance.caseId, idesignCases.id))
     .leftJoin(idesignTreatmentCourses, eq(idesignTreatmentCourses.caseId, idesignCases.id))
     .leftJoin(doctors, eq(doctors.id, idesignCases.doctorAccountId))
     .leftJoin(sales, eq(sales.id, idesignCases.salesAccountId))
@@ -93,7 +99,8 @@ export async function GET(request: Request) {
       salesName: row.salesName || row.salesUsername || null,
       totalStages: row.totalStages,
       suggestedTotalStages,
-      isFree: row.paymentStatus === 'Free',
+      // Free orders are Paid with a total of 0.
+      isFree: row.paymentStatus === 'Paid' && displayFinanceTotal(row) === 0,
       deliveredBatch: row.deliveredBatch,
       batchDeliveredOn: row.batchDeliveredOn,
       nextProductionDue: nextProductionDue(row.deliveredBatch, row.batchDeliveredOn, row.totalStages ?? suggestedTotalStages),

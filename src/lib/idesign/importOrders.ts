@@ -196,6 +196,11 @@ export function parseIDesignImportSheet(rows: unknown[][]): { rows: ParsedImport
     if (!raw.patientName && raw.category !== 'iAlign') raw.patientName = '-'
     raw.latestProgress = canonicalProgress(raw.latestProgress)
     raw.paymentStatus = canonicalPaymentStatus(raw.paymentStatus)
+    // "Free" is no longer a status: it is Paid with a 100% discount, so the total is 0.
+    if (typeof raw.paymentStatus === 'string' && raw.paymentStatus.toLowerCase() === 'free') {
+      raw.paymentStatus = 'Paid'
+      raw.discount = '100%'
+    }
     raw.originalCurrency = canonicalValue(raw.originalCurrency, IDESIGN_CURRENCIES) ?? cellTextOrNull(raw.originalCurrency)
     raw.paymentCurrency = canonicalValue(raw.paymentCurrency, IDESIGN_CURRENCIES) ?? cellTextOrNull(raw.paymentCurrency)
 
