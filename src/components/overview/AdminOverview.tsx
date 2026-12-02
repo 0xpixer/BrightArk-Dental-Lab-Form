@@ -445,7 +445,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   return (
     <div className="space-y-5">
       <section className="space-y-2.5">
-        <SectionHeading hint={period?.label} open={openRows.overview} onToggle={() => toggleRow('overview')}>Overview</SectionHeading>
+        <SectionHeading hint={period?.label} open={openRows.overview} onToggle={() => toggleRow('overview')}>Funnel</SectionHeading>
         {openRows.overview && <div className={`grid grid-cols-2 gap-3 ${showRegister && showTargets ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
           {showRegister && <KpiCard label="Register" value={data?.registered?.length ?? 0} hint="New doctor accounts" icon={UserPlus} onClick={() => setShowRegistered(true)} loading={loading} />}
           <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(ALIGNER_LIST, submittedCohort)} loading={loading} />
