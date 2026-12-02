@@ -12,6 +12,7 @@ import { ClearAlignerActiveIcon, ClearAlignerIcon, ToothIcon, ToothPolishedIcon 
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
+import { InstallAppButton } from '@/components/installApp/InstallAppButton'
 import { MobileDrawerBackdrop, MobileDrawerClose, MobileTopBar, sidebarAsideClass, useMobileDrawer } from '@/components/sidebar/MobileNav'
 
 const MODULES: Array<{ id: string; label: string; icon: IconNode; hoverIcon: IconNode; items: Array<{ href: string; label: string; icon: IconNode; hoverIcon: IconNode; external?: boolean }> }> = [
@@ -48,6 +49,7 @@ export function PortalSidebar({ username, role, financeVisible = true }: { usern
     </nav>
     <div className="border-t border-border p-2">
       <NavLink href="/portal/dental-anatomy" label="3D Dental Anatomy" icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/portal/dental-anatomy')} showLabels={showLabels} />
+      <InstallAppButton showLabels={showLabels} />
       <a href="https://www.thebrightark.com" target="_blank" rel="noreferrer" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title="BrightArk Website"><MorphIcon icon={Globe2} hoverIcon={ExternalLink} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>BrightArk Website</span></a>
       <div className={`mb-2 px-2 pt-1 ${showLabels ? '' : 'md:hidden'}`}><p className="text-sm font-medium text-text">{username}</p><p className="text-xs capitalize text-text-muted">{role.replace('_', ' ')}</p></div>
       <button type="button" onClick={() => signOut({ callbackUrl: '/admin/login' })} title="Sign out" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`}><MorphIcon icon={LogOut} hoverIcon={DoorOpen} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>Sign Out</span></button>
