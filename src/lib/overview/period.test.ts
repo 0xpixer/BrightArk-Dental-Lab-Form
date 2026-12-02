@@ -134,3 +134,14 @@ test('list links round-trip through the list parsers', () => {
   assert.equal(labListHref('/admin/submissions', { status: ['pending', 'in_production'] }), '/admin/submissions?status=pending&status=in_production')
   assert.deepEqual(describeListFilters({ createdFrom: '2026-11-01', createdTo: '2026-11-30', category: 'iAlign' }), ['Created 1 Nov 2026 – 30 Nov 2026', 'Category: Clear Aligners'])
 })
+
+test('year to date runs from 1 January to today and compares with the same stretch last year', () => {
+  const ytd = parsePeriod('ytd', now)
+  assert.deepEqual([ytd.kind, ytd.start, ytd.end, ytd.label], ['ytd', '2026-01-01', '2026-11-27', 'Year to date (2026)'])
+  const previous = previousPeriod(ytd, now)
+  assert.deepEqual([previous.start, previous.end], ['2025-01-01', '2025-11-27'])
+  assert.equal(periodOptions(now).ytd.value, 'ytd')
+  assert.equal(periodTarget(10, ytd), 110, 'January to November')
+  assert.equal(inPeriod('2026-03-04', ytd), true)
+  assert.equal(inPeriod('2025-12-31', ytd), false)
+})

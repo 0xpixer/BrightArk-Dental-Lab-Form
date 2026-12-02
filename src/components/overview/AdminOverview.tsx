@@ -111,7 +111,7 @@ interface BasePayload {
   options: { countries: string[]; sales: Array<{ id: number; name: string }>; doctors: Array<{ id: number; name: string }>; categories: string[] }
   finance: FinancePayload | null
   period: OverviewPeriod
-  periodOptions: { weeks: OverviewPeriod[]; months: OverviewPeriod[] }
+  periodOptions: { ytd: OverviewPeriod; weeks: OverviewPeriod[]; months: OverviewPeriod[] }
   generatedAt: string
 }
 
@@ -162,7 +162,12 @@ const URL_FILTER_KEYS = ['period', 'country', 'salesId', 'doctorId', 'category']
 interface LinkContext { scope: ScopeFilters; period: OverviewPeriod | null; viewer: Viewer }
 
 function previousLabel(period: OverviewPeriod | null) {
-  return period?.kind === 'week' ? 'last week' : 'last month'
+  return period?.kind === 'week' ? 'last week' : period?.kind === 'ytd' ? 'same period last year' : 'last month'
+}
+
+/** "this week", "YTD" or "this month", for tile labels. */
+function periodWord(period: OverviewPeriod | null) {
+  return period?.kind === 'week' ? 'this week' : period?.kind === 'ytd' ? 'YTD' : 'this month'
 }
 
 export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Viewer }) {
@@ -315,6 +320,7 @@ function PeriodSelect({ value, options, onChange }: { value: string; options?: B
       <select value={value} onChange={(event) => onChange(event.target.value)} className="h-11 w-full rounded-card border border-text bg-surface px-3 text-sm font-semibold text-text outline-none focus:ring-2 focus:ring-text/10 md:h-10">
         {!options && <option value={value}>Loading…</option>}
         {options && <>
+          {options.ytd && <option value={options.ytd.value}>{options.ytd.label}</option>}
           <optgroup label="Months">{options.months.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>
           <optgroup label="Weeks (Mon – Sun)">{options.weeks.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>
         </>}
@@ -396,6 +402,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   const existing = period ? { createdTo: period.end } : {}
   const paid = data?.finance
   const weekly = period?.kind === 'week'
+  const ytd = period?.kind === 'ytd'
   const showRegister = data ? data.registered !== null : links.viewer !== 'designer'
 
   return (
@@ -416,11 +423,11 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
         <SectionHeading open={openRows.cases} onToggle={() => toggleRow('cases')}>Clear Aligner Cases</SectionHeading>
         {openRows.cases && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.inDesign ?? 0} in design · ${totals?.all ?? 0} total`} icon={Layers} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, open: true })} loading={loading} />
-          <KpiCard label={weekly ? 'New this week' : 'New this month'} value={totals?.newThisMonth ?? 0} hint={totals ? <Delta current={totals.newThisMonth} previous={totals.newLastMonth} period={period} /> : undefined} icon={Sparkles} href={caseListHref(ALIGNER_LIST, { ...scope, ...created })} loading={loading} />
-          <KpiCard label={weekly ? 'Approved this week' : 'Approved this month'} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
+          <KpiCard label={`New ${periodWord(period)}`} value={totals?.newThisMonth ?? 0} hint={totals ? <Delta current={totals.newThisMonth} previous={totals.newLastMonth} period={period} /> : undefined} icon={Sparkles} href={caseListHref(ALIGNER_LIST, { ...scope, ...created })} loading={loading} />
+          <KpiCard label={`Approved ${periodWord(period)}`} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
           <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint="Waiting on doctors" icon={ClipboardCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, progress: 'Awaiting Approval' })} loading={loading} />
           {showTargets
-            ? <KpiCard label={weekly ? 'Weekly target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly ? ' · pro-rated' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
+            ? <KpiCard label={weekly ? 'Weekly target' : ytd ? 'YTD target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly ? ' · pro-rated' : ytd ? ' · monthly targets added up' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
             : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(ALIGNER_LIST, { ...scope, progress: 'Approved' })} loading={loading} />}
         </div>}
       </section>
@@ -454,7 +461,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
                 <div>
                   {targets?.totalTarget ? (
                     <div className="mb-4 rounded-card bg-bg p-3">
-                      <div className="flex items-end justify-between gap-2"><p className="text-xs font-medium text-text-muted">Team total{weekly ? ' (weekly share of monthly targets)' : ''}</p><p className="text-sm font-semibold tabular-nums text-text">{targets.actual} / {targets.totalTarget}</p></div>
+                      <div className="flex items-end justify-between gap-2"><p className="text-xs font-medium text-text-muted">Team total{weekly ? ' (weekly share of monthly targets)' : ytd ? ' (monthly targets added up)' : ''}</p><p className="text-sm font-semibold tabular-nums text-text">{targets.actual} / {targets.totalTarget}</p></div>
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, targets.percent ?? 0)}%` }} /></div>
                     </div>
                   ) : null}
@@ -557,13 +564,12 @@ function LabTab({ data, loading, links }: { data: LabPayload | null; loading: bo
   const period = links.period
   const { category: _category, ...scope } = links.scope
   const labHref = (status?: string | string[], extra: { createdFrom?: string; createdTo?: string } = {}) => labListHref(LAB_LIST, { ...scope, status, ...extra })
-  const weekly = period?.kind === 'week'
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="In progress" value={totals?.active ?? 0} hint={`${totals?.all ?? 0} orders in total`} icon={Package} href={labHref(LAB_ACTIVE_STATUSES)} loading={loading} />
-        <KpiCard label={weekly ? 'New this week' : 'New this month'} value={lab?.newThisMonth ?? 0} hint={lab ? <Delta current={lab.newThisMonth} previous={lab.newLastMonth} period={period} noun="orders" /> : undefined} icon={Sparkles} href={labHref(undefined, period ? { createdFrom: period.start, createdTo: period.end } : {})} loading={loading} />
+        <KpiCard label={`New ${periodWord(period)}`} value={lab?.newThisMonth ?? 0} hint={lab ? <Delta current={lab.newThisMonth} previous={lab.newLastMonth} period={period} noun="orders" /> : undefined} icon={Sparkles} href={labHref(undefined, period ? { createdFrom: period.start, createdTo: period.end } : {})} loading={loading} />
         <KpiCard label="In production" value={counts.in_production ?? 0} hint={`${lab?.inTransitCount ?? 0} shipped, on the way`} icon={Truck} href={labHref('in_production')} loading={loading} />
         <KpiCard label="Overdue" value={totals?.overdue ?? 0} hint={totals?.overdue ? 'No status change for 3+ days' : 'Everything on track'} icon={TriangleAlert} href={labHref('overdue')} accent={Boolean(totals?.overdue)} loading={loading} />
       </div>
