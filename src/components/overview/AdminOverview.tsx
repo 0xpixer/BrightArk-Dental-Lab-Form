@@ -42,6 +42,7 @@ import { ORDER_STATUS_CHART_COLORS, ORDER_STATUS_OPTIONS, ORDER_TERMINAL_STATUSE
 import type { CurrencyAmount, TrendPoint } from '@/lib/overview/partner'
 import type { AdminLabQueueItem, AdminQueue, AdminQueueItem } from '@/lib/overview/admin'
 import type { OverviewPeriod } from '@/lib/overview/period'
+import { rememberOverviewReturn } from './BackToOverview'
 import { caseListHref, financeListHref, labListHref, type ScopeFilters } from '@/lib/overview/links'
 import {
   AttentionGroup,
@@ -261,7 +262,7 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
   const filterColumns = ['', '', '', 'md:grid-cols-3', 'md:grid-cols-4', 'md:grid-cols-5'][3 + (showSalesFilter ? 1 : 0) + (showCategory ? 1 : 0)]
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-5 pb-10">
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-10" onClickCapture={rememberOverviewReturn}>
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{sales ? 'Overview' : 'Operations'}</p>
