@@ -517,3 +517,51 @@ export const alignerProduction = pgTable('aligner_production', {
   updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 })
+
+/**
+ * BrightArk Academy articles, shown to every role on the Academy page. Admins and superadmins write them in
+ * the in-app editor; bodyHtml is sanitized on save (see src/lib/academy/academy.ts). The first set was
+ * imported from thebrightark.com/for-dental-professionals/academy (migration 0044).
+ */
+export const academyArticles = pgTable('academy_articles', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  section: text('section').notNull(),
+  tag: text('tag'),
+  title: text('title').notNull(),
+  /** Shorter title on the listing card; falls back to title. */
+  cardTitle: text('card_title'),
+  excerpt: text('excerpt'),
+  coverImageUrl: text('cover_image_url'),
+  coverAlt: text('cover_alt'),
+  author: text('author'),
+  publishedOn: date('published_on', { mode: 'string' }),
+  bodyHtml: text('body_html').notNull(),
+  status: text('status').default('draft').notNull(),
+  position: integer('position').default(0).notNull(),
+  sourceUrl: text('source_url'),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  sectionIdx: index('academy_articles_section_idx').on(table.section, table.position),
+}))
+
+/** Training Sessions on the Academy page. */
+export const academyEvents = pgTable('academy_events', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  description: text('description'),
+  eventDate: date('event_date', { mode: 'string' }).notNull(),
+  location: text('location'),
+  timeLabel: text('time_label'),
+  status: text('status').default('draft').notNull(),
+  position: integer('position').default(0).notNull(),
+  updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+})
+
+export type AcademyArticle = typeof academyArticles.$inferSelect
+export type AcademyEvent = typeof academyEvents.$inferSelect

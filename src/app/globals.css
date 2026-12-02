@@ -132,3 +132,27 @@ main:has(> .dental-anatomy-frame) {
   from { opacity: 0; transform: translateX(-4px); }
   to { opacity: 1; transform: translateX(0); }
 }
+
+/* Academy article bodies (reader and the admin editor share these). */
+.academy-prose {
+  @apply text-[15px] leading-7 text-text;
+}
+.academy-prose > * + * { @apply mt-4; }
+.academy-prose h2 { @apply mt-8 text-xl font-semibold leading-snug; }
+.academy-prose h3 { @apply mt-6 text-lg font-semibold leading-snug; }
+.academy-prose h4 { @apply mt-5 font-semibold; }
+.academy-prose a { @apply font-medium text-primary underline underline-offset-2; }
+.academy-prose ul { @apply list-disc space-y-1 pl-6; }
+.academy-prose ol { @apply list-decimal space-y-1 pl-6; }
+.academy-prose li > p { @apply m-0; }
+.academy-prose blockquote { @apply border-l-4 border-primary/40 bg-bg px-4 py-2 text-text-muted; }
+.academy-prose hr { @apply my-8 border-border; }
+.academy-prose img, .academy-prose video { @apply my-2 h-auto max-w-full rounded-card border border-border; }
+.academy-prose video { @apply w-full bg-black; }
+.academy-prose table { @apply block w-full overflow-x-auto border-collapse text-sm; }
+.academy-prose th, .academy-prose td { @apply border border-border px-3 py-2 text-left align-top; }
+.academy-prose th { @apply bg-bg font-semibold; }
+.academy-prose th p, .academy-prose td p { @apply m-0; }
+.academy-prose pre { @apply overflow-x-auto rounded-card bg-neutral-900 p-4 text-sm text-white; }
+.academy-prose code { @apply rounded bg-bg px-1 text-sm; }
+.academy-prose .ProseMirror-selectednode { @apply outline-2 outline-primary; }

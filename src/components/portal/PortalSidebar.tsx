@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { Boxes, Box, CircleDollarSign, CirclePlus, DoorOpen, ExternalLink, Globe2, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, UserCircle, UserRoundCog, Wallet, type IconNode } from 'lucide'
+import { BookOpen, Boxes, Box, CircleDollarSign, GraduationCap, CirclePlus, DoorOpen, ExternalLink, Globe2, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, UserCircle, UserRoundCog, Wallet, type IconNode } from 'lucide'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { ClearAlignerActiveIcon, ClearAlignerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
@@ -42,6 +42,7 @@ export function PortalSidebar({ username, role, financeVisible = true }: { usern
     <nav className="flex-1 space-y-2 overflow-y-auto p-2">
       <NavLink href="/portal/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
       {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <SidebarModule key={module.id} id={module.id} label={module.label} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} />; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink key="finance" href="/portal/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
+      <NavLink href="/portal/academy" label="Academy" icon={GraduationCap} hoverIcon={BookOpen} active={pathname.startsWith('/portal/academy')} showLabels={showLabels} />
       <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}<NavLink href="/portal/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/portal/profile')} showLabels={showLabels} /></div>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
     </nav>

@@ -35,6 +35,16 @@ export async function POST(request: Request): Promise<NextResponse> {
             addRandomSuffix: false,
           }
         }
+        if (pathname.startsWith('academy/')) {
+          if (!['admin', 'superadmin'].includes(session.user.role)) {
+            throw new Error('Only administrators can upload Academy media.')
+          }
+          return {
+            allowedContentTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'video/mp4'],
+            maximumSizeInBytes: pathname.toLowerCase().endsWith('.mp4') ? 100 * 1024 * 1024 : 15 * 1024 * 1024,
+            addRandomSuffix: true,
+          }
+        }
         if (pathname.startsWith('finance-invoices/')) {
           if (!['admin', 'superadmin'].includes(session.user.role)) {
             throw new Error('Only administrators can upload invoices.')

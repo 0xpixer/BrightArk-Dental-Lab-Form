@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
+import { BookOpen, BookOpenText, BookUser, Boxes, GraduationCap, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
 import { formatAdminRole } from '@/lib/admin/roles'
 import { canViewCrm } from '@/lib/crm/crm'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
@@ -35,6 +35,7 @@ const MODULES: NavModule[] = [
     { href: '/admin/imported-orders', label: 'Imported Order Records', icon: Database, hoverIcon: DatabaseZap },
     { href: '/admin/accounts', label: 'Accounts', icon: Users, hoverIcon: UsersRound, roles: ['admin', 'superadmin'] },
     { href: '/admin/sidebar-banners', label: 'Sidebar Banners', icon: GalleryHorizontal, hoverIcon: Images, roles: ['admin', 'superadmin'] },
+    { href: '/admin/academy/manage', label: 'Academy Articles', icon: BookOpenText, hoverIcon: BookOpen, roles: ['admin', 'superadmin'] },
   ] },
 ]
 
@@ -83,6 +84,7 @@ export function AdminSidebar({ username, role }: AdminSidebarProps) {
           ...(canViewCrm(role) ? [<NavLink key="crm" href="/admin/crm" label="Sales CRM" icon={Contact} hoverIcon={BookUser} active={pathname.startsWith('/admin/crm')} showLabels={showLabels} />] : []),
         ]
       })}
+      <NavLink href="/admin/academy" label="Academy" icon={GraduationCap} hoverIcon={BookOpen} active={pathname.startsWith('/admin/academy') && !pathname.startsWith('/admin/academy/manage')} showLabels={showLabels} />
       <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}
         <NavLink href="/admin/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/admin/profile')} showLabels={showLabels} />
       </div>
