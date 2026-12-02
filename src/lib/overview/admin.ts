@@ -55,6 +55,8 @@ export interface AdminCaseInput {
   category: string
   /** Date the treatment plan was approved (YYYY-MM-DD), when known. */
   approvedOn?: string | null
+  /** The case's finance row is Paid. */
+  paid?: boolean
 }
 
 /** A paid finance row, for the "paid" volume chart and the sales targets (paid clear aligner cases). */
@@ -144,6 +146,8 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
   const newThisMonth = cases.filter(isNew).length
   const existing = cases.filter((row) => row.createdOn.slice(0, 10) <= period.end)
   const isSubmitted = (row: AdminCaseInput) => row.latestProgress !== 'Entering Info'
+  // The Overview row is a funnel: cases submitted in the period, then how many of those were approved and paid.
+  const submittedCases = cases.filter((row) => isNew(row) && isSubmitted(row))
   return {
     totals: {
       all: existing.length,
@@ -151,7 +155,9 @@ export function buildAdminAlignerOverview(cases: AdminCaseInput[], salesAccounts
       // Field names say "month" for history; they hold the selected period and the one before it.
       newThisMonth,
       newLastMonth: cases.filter((row) => inPeriod(row.createdOn, previous)).length,
-      submitted: cases.filter((row) => isNew(row) && isSubmitted(row)).length,
+      submitted: submittedCases.length,
+      submittedApproved: submittedCases.filter((row) => row.approvedOn).length,
+      submittedPaid: submittedCases.filter((row) => row.paid).length,
       submittedPrevious: cases.filter((row) => inPeriod(row.createdOn, previous) && isSubmitted(row)).length,
       approvedThisMonth: cases.filter((row) => inPeriod(row.approvedOn, period)).length,
       approvedLastMonth: cases.filter((row) => inPeriod(row.approvedOn, previous)).length,

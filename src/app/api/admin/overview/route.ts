@@ -11,6 +11,7 @@ import { buildOverviewMetrics } from '@/lib/overviewMetrics'
 import { latestOrderMessageAt, unreadLatestOrderMessageCondition } from '@/lib/orderUnread'
 import { buildLabExtras } from '@/lib/overview/partner'
 import { parsePeriod, periodOptions } from '@/lib/overview/period'
+import { casePaid } from '@/lib/overview/listConditions'
 import {
   buildAdminAlignerOverview,
   buildAdminFinance,
@@ -141,6 +142,7 @@ export async function GET(request: Request) {
         sourceSalesName: idesignOrders.salespersonName,
         sourceCountry: idesignOrders.country,
         category: idesignOrders.category,
+        paid: casePaid,
       }).from(idesignCases).leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId)),
       loadFinanceRows(),
       db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, SALES_TARGETS_KEY)).limit(1),
@@ -173,6 +175,7 @@ export async function GET(request: Request) {
           salesName: (row.salesAccountId ? accountById.get(row.salesAccountId)?.label : null) ?? row.sourceSalesName ?? null,
           category: row.category ?? 'iAlign',
           approvedOn: approvedOnByCase.get(row.id) ?? null,
+          paid: Boolean(row.paid),
           country: resolveCountry(row.doctorAccountId, row.salesAccountId, row.sourceCountry),
         }
       })

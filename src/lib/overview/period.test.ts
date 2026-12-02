@@ -29,11 +29,9 @@ test('weeks run Monday to Sunday and invalid values fall back to this month', ()
 test('previous period and options', () => {
   assert.equal(previousPeriod(parsePeriod('month:2026-01', now), now).value, 'month:2025-12')
   assert.equal(previousPeriod(parsePeriod('week:2026-11-23', now), now).value, 'week:2026-11-16')
-  const options = periodOptions(now)
-  assert.equal(options.months[0].value, 'month:2026-11')
-  assert.match(options.months[1].label, /^Last month/)
-  assert.equal(options.weeks[0].value, 'week:2026-11-23')
-  assert.match(options.weeks[1].label, /^Last week/)
+  assert.deepEqual(periodOptions(now).map((option) => option.value), ['ytd', 'month:2026-11', 'month:2026-10', 'week:2026-11-23', 'week:2026-11-16'])
+  assert.match(periodOptions(now)[2].label, /^Last month/)
+  assert.match(periodOptions(now)[4].label, /^Last week/)
 })
 
 test('inPeriod compares the UTC day; weekly targets are a share of the month', () => {
@@ -140,8 +138,31 @@ test('year to date runs from 1 January to today and compares with the same stret
   assert.deepEqual([ytd.kind, ytd.start, ytd.end, ytd.label], ['ytd', '2026-01-01', '2026-11-27', 'Year to date (2026)'])
   const previous = previousPeriod(ytd, now)
   assert.deepEqual([previous.start, previous.end], ['2025-01-01', '2025-11-27'])
-  assert.equal(periodOptions(now).ytd.value, 'ytd')
   assert.equal(periodTarget(10, ytd), 110, 'January to November')
   assert.equal(inPeriod('2026-03-04', ytd), true)
   assert.equal(inPeriod('2025-12-31', ytd), false)
+})
+
+test('a custom range is inclusive, ends no later than today and compares with the days just before it', () => {
+  const range = parsePeriod('range:2026-11-03_2026-11-12', now)
+  assert.deepEqual([range.kind, range.start, range.end, range.label], ['range', '2026-11-03', '2026-11-12', '3 Nov – 12 Nov 2026'])
+  const previous = previousPeriod(range, now)
+  assert.deepEqual([previous.start, previous.end], ['2026-10-24', '2026-11-02'])
+  assert.equal(parsePeriod('range:2026-11-20_2027-01-01', now).end, '2026-11-27', 'clamped to today')
+  assert.equal(parsePeriod('range:2026-11-12_2026-11-03', now).value, 'month:2026-11', 'start after end')
+  assert.equal(parsePeriod('range:2026-12-01_2026-12-05', now).value, 'month:2026-11', 'in the future')
+  assert.equal(parsePeriod('range:2025-12-30_2026-01-02', now).label, '30 Dec 2025 – 2 Jan 2026')
+  assert.equal(periodTarget(30, range), 10, '30 a month = 360 a year; 10 days of it, rounded up')
+})
+
+test('the overview funnel counts approvals and payments among the cases submitted in the period', () => {
+  const cases = [
+    adminCase(1, 'Approved', '2026-11-03', '2026-11-20', { paid: true }),
+    adminCase(2, 'Awaiting Approval', '2026-11-05'),
+    adminCase(3, 'Lab Designing', '2026-11-06', null, { paid: true }),
+    adminCase(4, 'Entering Info', '2026-11-07', null, { paid: true }),
+    adminCase(5, 'Approved', '2026-10-20', '2026-11-02', { paid: true }),
+  ]
+  const totals = buildAdminAlignerOverview(cases, [], {}, now, [], defaultPeriod(now)).totals
+  assert.deepEqual([totals.submitted, totals.submittedApproved, totals.submittedPaid], [3, 1, 2])
 })

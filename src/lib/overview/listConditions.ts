@@ -10,6 +10,8 @@ import type { CaseListFilters, FinanceListFilters, LabListFilters } from './link
 const caseCreatedOn = sql`coalesce((select io.source_created_on from idesign_orders io where io.id = ${idesignCases.importedOrderId}), (${idesignCases.createdAt} at time zone 'UTC')::date)`
 /** The UTC day of the case's first approved plan. */
 const caseApprovedOn = sql`(select min((p.approved_at at time zone 'UTC')::date) from idesign_treatment_plans p where p.case_id = ${idesignCases.id} and p.status = 'approved')`
+/** The case's finance row (created with the case, or the imported spreadsheet row) is Paid. */
+export const casePaid = sql<boolean>`exists (select 1 from idesign_orders paid_io where (paid_io.case_id = ${idesignCases.id} or paid_io.id = ${idesignCases.importedOrderId}) and paid_io.payment_status = 'Paid')`
 const caseCategory = sql`coalesce((select io.category from idesign_orders io where io.id = ${idesignCases.importedOrderId}), 'iAlign')`
 /** Doctor's country, then the spreadsheet's, then the sales rep's. */
 const caseCountry = sql`coalesce(
@@ -23,6 +25,8 @@ export function caseListConditions(filters: CaseListFilters): SQL[] {
   if (filters.progress) conditions.push(eq(idesignCases.latestProgress, filters.progress))
   if (filters.open) conditions.push(notInArray(idesignCases.latestProgress, [...IDESIGN_CLOSED_PROGRESS]))
   if (filters.submitted) conditions.push(sql`${idesignCases.latestProgress} <> 'Entering Info'`)
+  if (filters.approved) conditions.push(sql`${caseApprovedOn} is not null`)
+  if (filters.paid) conditions.push(casePaid)
   if (filters.createdFrom) conditions.push(sql`${caseCreatedOn} >= ${filters.createdFrom}::date`)
   if (filters.createdTo) conditions.push(sql`${caseCreatedOn} <= ${filters.createdTo}::date`)
   if (filters.approvedFrom) conditions.push(sql`${caseApprovedOn} >= ${filters.approvedFrom}::date`)

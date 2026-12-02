@@ -13,6 +13,10 @@ export interface CaseListFilters extends ScopeFilters {
   open?: boolean
   /** Excludes Entering Info (cases still being filled in). */
   submitted?: boolean
+  /** Has an approved treatment plan (at any time). */
+  approved?: boolean
+  /** Its finance row is Paid (at any time). */
+  paid?: boolean
   createdFrom?: string
   createdTo?: string
   approvedFrom?: string
@@ -38,7 +42,7 @@ export interface LabListFilters extends Omit<ScopeFilters, 'category'> {
   createdTo?: string
 }
 
-const CASE_KEYS = ['progress', 'open', 'submitted', 'createdFrom', 'createdTo', 'approvedFrom', 'approvedTo', 'country', 'salesId', 'doctorId', 'category'] as const
+const CASE_KEYS = ['progress', 'open', 'submitted', 'approved', 'paid', 'createdFrom', 'createdTo', 'approvedFrom', 'approvedTo', 'country', 'salesId', 'doctorId', 'category'] as const
 const FINANCE_KEYS = ['tab', 'status', 'overdue', 'invoiced', 'invoiceFrom', 'invoiceTo', 'paidFrom', 'paidTo', 'country', 'salesId', 'doctorId', 'category'] as const
 const LAB_KEYS = ['status', 'createdFrom', 'createdTo', 'country', 'salesId', 'doctorId'] as const
 
@@ -79,6 +83,8 @@ export function parseCaseListFilters(params: URLSearchParams): CaseListFilters {
     progress: text(params.get('progress')),
     open: params.get('open') === '1',
     submitted: params.get('submitted') === '1',
+    approved: params.get('approved') === '1',
+    paid: params.get('paid') === '1',
     createdFrom: date(params, 'createdFrom'),
     createdTo: date(params, 'createdTo'),
     approvedFrom: date(params, 'approvedFrom'),
@@ -116,6 +122,8 @@ export function describeListFilters(filters: CaseListFilters & FinanceListFilter
   const chips: string[] = []
   if (filters.open) chips.push('Open cases')
   if (filters.submitted) chips.push('Submitted')
+  if (filters.approved) chips.push('Plan approved')
+  if (filters.paid) chips.push('Paid')
   if (filters.createdFrom || filters.createdTo) chips.push(`Created ${range(filters.createdFrom, filters.createdTo)}`)
   if (filters.approvedFrom || filters.approvedTo) chips.push(`Approved ${range(filters.approvedFrom, filters.approvedTo)}`)
   if (filters.invoiced) chips.push('Invoiced')

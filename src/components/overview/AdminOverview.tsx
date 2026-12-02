@@ -111,13 +111,13 @@ interface BasePayload {
   options: { countries: string[]; sales: Array<{ id: number; name: string }>; doctors: Array<{ id: number; name: string }>; categories: string[] }
   finance: FinancePayload | null
   period: OverviewPeriod
-  periodOptions: { ytd: OverviewPeriod; weeks: OverviewPeriod[]; months: OverviewPeriod[] }
+  periodOptions: OverviewPeriod[]
   generatedAt: string
 }
 
 interface AlignerPayload extends BasePayload {
   aligners: {
-    totals: { all: number; active: number; newThisMonth: number; newLastMonth: number; submitted: number; submittedPrevious: number; approvedThisMonth: number; approvedLastMonth: number; awaitingApproval: number; inDesign: number }
+    totals: { all: number; active: number; newThisMonth: number; newLastMonth: number; submitted: number; submittedPrevious: number; submittedApproved: number; submittedPaid: number; approvedThisMonth: number; approvedLastMonth: number; awaitingApproval: number; inDesign: number }
     pipeline: Record<string, number>
     queues: AdminQueue[]
     categories: string[]
@@ -162,12 +162,12 @@ const URL_FILTER_KEYS = ['period', 'country', 'salesId', 'doctorId', 'category']
 interface LinkContext { scope: ScopeFilters; period: OverviewPeriod | null; viewer: Viewer }
 
 function previousLabel(period: OverviewPeriod | null) {
-  return period?.kind === 'week' ? 'last week' : period?.kind === 'ytd' ? 'same period last year' : 'last month'
+  return period?.kind === 'week' ? 'last week' : period?.kind === 'ytd' ? 'same period last year' : period?.kind === 'range' ? 'previous period' : 'last month'
 }
 
-/** "this week", "YTD" or "this month", for tile labels. */
+/** "this week", "YTD", "in range" or "this month", for tile labels. */
 function periodWord(period: OverviewPeriod | null) {
-  return period?.kind === 'week' ? 'this week' : period?.kind === 'ytd' ? 'YTD' : 'this month'
+  return period?.kind === 'week' ? 'this week' : period?.kind === 'ytd' ? 'YTD' : period?.kind === 'range' ? 'in range' : 'this month'
 }
 
 export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Viewer }) {
@@ -250,6 +250,9 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
   const showCategory = tab !== 'lab'
   const activeFilters = (['country', 'salesId', 'doctorId', 'category'] as const).filter((key) => filters[key] && (showCategory || key !== 'category')).length
   const period = data?.period ?? null
+  // "Custom range…" shows the From / To pickers; a range period keeps them open.
+  const [customPeriod, setCustomPeriod] = useState(false)
+  const showRange = customPeriod || period?.kind === 'range'
   const links: LinkContext = {
     scope: { country: filters.country, salesId: filters.salesId, doctorId: filters.doctorId, category: showCategory ? filters.category : '' },
     period,
@@ -277,7 +280,8 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
       {/* Filters: always visible on desktop, collapsible on phones (the period stays visible). */}
       <section className="rounded-card border border-border bg-surface">
         <div className="grid gap-3 p-4 md:hidden">
-          <PeriodSelect value={period?.value ?? filters.period} options={data?.periodOptions} onChange={(value) => updateFilter('period', value)} />
+          <PeriodSelect value={period?.value ?? filters.period} period={period} options={data?.periodOptions} custom={showRange} onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} />
+          {showRange && <PeriodRange period={period} onChange={(value) => updateFilter('period', value)} />}
         </div>
         <button type="button" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} className="flex h-12 w-full items-center justify-between gap-3 border-t border-border px-4 text-sm font-semibold text-text md:hidden">
           <span className="flex items-center gap-2"><MorphIcon icon={SlidersHorizontal} className="h-4 w-4" />Filters{activeFilters ? <span className="rounded-full bg-text px-2 py-0.5 text-[11px] text-white">{activeFilters}</span> : null}</span>
@@ -285,13 +289,14 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
         </button>
         <div className={`${filtersOpen ? 'grid' : 'hidden'} gap-3 border-t border-border p-4 md:grid md:border-0`}>
           <div className={`grid gap-3 ${filterColumns}`}>
-            <div className="hidden md:block"><PeriodSelect value={period?.value ?? filters.period} options={data?.periodOptions} onChange={(value) => updateFilter('period', value)} /></div>
+            <div className="hidden md:block"><PeriodSelect value={period?.value ?? filters.period} period={period} options={data?.periodOptions} custom={showRange} onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} /></div>
             <FilterSelect icon={Globe} label="Country" value={filters.country} onChange={(value) => updateFilter('country', value)} allLabel="All countries" options={(options?.countries ?? []).map((value) => ({ value, label: value }))} />
             {showSalesFilter && <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel={sales ? 'My team' : 'All sales'} options={(options?.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
             <FilterSelect icon={Stethoscope} label="Doctor" value={filters.doctorId} onChange={(value) => updateFilter('doctorId', value)} allLabel={sales ? 'All my doctors' : 'All doctors'} options={(options?.doctors ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />
             {showCategory && <FilterSelect icon={Layers} label="Category" value={filters.category} onChange={(value) => updateFilter('category', value)} allLabel="All categories" options={(options?.categories ?? []).map((value) => ({ value, label: categoryLabel(value) }))} />}
           </div>
-          {(activeFilters > 0 || filters.period) && <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); syncUrl(tab, EMPTY_FILTERS) }} className="h-10 rounded-card border border-border text-xs font-semibold text-text hover:bg-bg md:h-8 md:w-fit md:justify-self-end md:px-3">Reset filters</button>}
+          {showRange && <PeriodRange period={period} onChange={(value) => updateFilter('period', value)} className="hidden max-w-md md:grid" />}
+          {(activeFilters > 0 || filters.period) && <button type="button" onClick={() => { setCustomPeriod(false); setFilters(EMPTY_FILTERS); syncUrl(tab, EMPTY_FILTERS) }} className="h-10 rounded-card border border-border text-xs font-semibold text-text hover:bg-bg md:h-8 md:w-fit md:justify-self-end md:px-3">Reset filters</button>}
         </div>
       </section>
 
@@ -313,19 +318,48 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
   )
 }
 
-function PeriodSelect({ value, options, onChange }: { value: string; options?: BasePayload['periodOptions']; onChange: (value: string) => void }) {
+const CUSTOM_PERIOD = 'custom'
+
+/** Preset periods plus "Custom range…", which shows the PeriodRange pickers. */
+function PeriodSelect({ value, period, options, custom, onChange, onCustom }: { value: string; period: OverviewPeriod | null; options?: BasePayload['periodOptions']; custom: boolean; onChange: (value: string) => void; onCustom: (open: boolean) => void }) {
+  const isPreset = Boolean(options?.some((option) => option.value === value))
+  const selected = custom ? CUSTOM_PERIOD : value
   return (
-    <label className="min-w-0">
+    <label className="block min-w-0">
       <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-text-muted"><MorphIcon icon={CalendarRange} className="h-3.5 w-3.5" />Period</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-11 w-full rounded-card border border-text bg-surface px-3 text-sm font-semibold text-text outline-none focus:ring-2 focus:ring-text/10 md:h-10">
-        {!options && <option value={value}>Loading…</option>}
+      <select value={selected} onChange={(event) => { if (event.target.value === CUSTOM_PERIOD) onCustom(true); else { onCustom(false); onChange(event.target.value) } }} className="h-11 w-full rounded-card border border-text bg-surface px-3 text-sm font-semibold text-text outline-none focus:ring-2 focus:ring-text/10 md:h-10">
+        {!options && <option value={selected}>Loading…</option>}
         {options && <>
-          {options.ytd && <option value={options.ytd.value}>{options.ytd.label}</option>}
-          <optgroup label="Months">{options.months.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>
-          <optgroup label="Weeks (Mon – Sun)">{options.weeks.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>
+          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {/* A month or week opened from an older link stays selectable. */}
+          {!isPreset && !custom && period && <option value={period.value}>{period.label}</option>}
+          <option value={CUSTOM_PERIOD}>Custom range…</option>
         </>}
       </select>
     </label>
+  )
+}
+
+/** From / To pickers for a custom range; applies as soon as both dates are valid. */
+function PeriodRange({ period, onChange, className = 'grid' }: { period: OverviewPeriod | null; onChange: (value: string) => void; className?: string }) {
+  const today = new Date().toISOString().slice(0, 10)
+  const clamp = (value: string) => (value > today ? today : value)
+  const [from, setFrom] = useState(period ? period.start : '')
+  const [to, setTo] = useState(period ? clamp(period.end) : '')
+  useEffect(() => {
+    if (period?.kind === 'range') { setFrom(period.start); setTo(period.end) }
+  }, [period?.kind, period?.start, period?.end])
+  const apply = (nextFrom: string, nextTo: string) => {
+    setFrom(nextFrom)
+    setTo(nextTo)
+    if (nextFrom && nextTo && nextFrom <= nextTo) onChange(`range:${nextFrom}_${nextTo}`)
+  }
+  const inputClass = 'h-11 w-full min-w-0 rounded-card border border-border bg-surface px-3 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10 md:h-10'
+  return (
+    <div className={`grid-cols-2 gap-3 ${className}`}>
+      <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-text-muted">From</span><input type="date" value={from} max={to || today} onChange={(event) => apply(event.target.value, to)} className={inputClass} /></label>
+      <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-text-muted">To</span><input type="date" value={to} min={from || undefined} max={today} onChange={(event) => apply(from, event.target.value)} className={inputClass} /></label>
+    </div>
   )
 }
 
@@ -342,9 +376,9 @@ function SectionHeading({ children, hint, open, onToggle }: { children: ReactNod
   const title = <><span className="h-3.5 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />{children}</>
   return (
     <div className="flex min-h-6 items-center justify-between gap-3 px-0.5">
-      <h2 className={`text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted ${onToggle ? 'min-w-0 flex-1' : 'flex items-center gap-2'}`}>
+      <h2 className={`text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted ${onToggle ? 'shrink-0' : 'flex shrink-0 items-center gap-2'}`}>
         {onToggle
-          ? <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 text-left uppercase hover:text-text">
+          ? <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 whitespace-nowrap text-left uppercase hover:text-text">
               {title}
               <MorphIcon icon={ChevronDown} className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} />
             </button>
@@ -400,9 +434,12 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   const approved = period ? { approvedFrom: period.start, approvedTo: period.end } : {}
   // Active and To approve count cases that existed by the end of the period.
   const existing = period ? { createdTo: period.end } : {}
-  const paid = data?.finance
   const weekly = period?.kind === 'week'
   const ytd = period?.kind === 'ytd'
+  const ranged = period?.kind === 'range'
+  // Overview row funnel: the cases submitted in the period, then those of them approved or paid (at any time).
+  const submittedCohort = { ...scope, ...created, submitted: true }
+  const share = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}% of submitted` : 'Nothing submitted'
   const showRegister = data ? data.registered !== null : links.viewer !== 'designer'
 
   return (
@@ -411,9 +448,9 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
         <SectionHeading hint={period?.label} open={openRows.overview} onToggle={() => toggleRow('overview')}>Overview</SectionHeading>
         {openRows.overview && <div className={`grid grid-cols-2 gap-3 ${showRegister && showTargets ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
           {showRegister && <KpiCard label="Register" value={data?.registered?.length ?? 0} hint="New doctor accounts" icon={UserPlus} onClick={() => setShowRegistered(true)} loading={loading} />}
-          <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(ALIGNER_LIST, { ...scope, ...created, submitted: true })} loading={loading} />
-          <KpiCard label="Approve" value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
-          {showTargets && <KpiCard label="Pay" value={paid?.counts.paid ?? 0} hint={paid?.paid.length ? paid.paid.map(formatMoney).join(' · ') : 'No payments received'} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, tab: 'aligners', status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />}
+          <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(ALIGNER_LIST, submittedCohort)} loading={loading} />
+          <KpiCard label="Approve" value={totals?.submittedApproved ?? 0} hint={totals ? share(totals.submittedApproved, totals.submitted) : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...submittedCohort, approved: true })} loading={loading} />
+          {showTargets && <KpiCard label="Pay" value={totals?.submittedPaid ?? 0} hint={totals ? share(totals.submittedPaid, totals.submitted) : undefined} icon={HandCoins} href={caseListHref(ALIGNER_LIST, { ...submittedCohort, paid: true })} loading={loading} />}
         </div>}
       </section>
 
@@ -427,7 +464,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
           <KpiCard label={`Approved ${periodWord(period)}`} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
           <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint="Waiting on doctors" icon={ClipboardCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, progress: 'Awaiting Approval' })} loading={loading} />
           {showTargets
-            ? <KpiCard label={weekly ? 'Weekly target' : ytd ? 'YTD target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly ? ' · pro-rated' : ytd ? ' · monthly targets added up' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
+            ? <KpiCard label={weekly ? 'Weekly target' : ytd ? 'YTD target' : ranged ? 'Range target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly || ranged ? ' · pro-rated' : ytd ? ' · monthly targets added up' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
             : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(ALIGNER_LIST, { ...scope, progress: 'Approved' })} loading={loading} />}
         </div>}
       </section>
@@ -461,7 +498,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
                 <div>
                   {targets?.totalTarget ? (
                     <div className="mb-4 rounded-card bg-bg p-3">
-                      <div className="flex items-end justify-between gap-2"><p className="text-xs font-medium text-text-muted">Team total{weekly ? ' (weekly share of monthly targets)' : ytd ? ' (monthly targets added up)' : ''}</p><p className="text-sm font-semibold tabular-nums text-text">{targets.actual} / {targets.totalTarget}</p></div>
+                      <div className="flex items-end justify-between gap-2"><p className="text-xs font-medium text-text-muted">Team total{weekly ? ' (weekly share of monthly targets)' : ytd ? ' (monthly targets added up)' : ranged ? ' (pro-rated monthly targets)' : ''}</p><p className="text-sm font-semibold tabular-nums text-text">{targets.actual} / {targets.totalTarget}</p></div>
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, targets.percent ?? 0)}%` }} /></div>
                     </div>
                   ) : null}
