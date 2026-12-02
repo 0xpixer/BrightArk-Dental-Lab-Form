@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { and, count, desc, eq, ilike, inArray, notInArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
-import { idesignCases, idesignOrders } from '@/lib/db/schema'
+import { adminUsers, idesignCases, idesignOrders } from '@/lib/db/schema'
+import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { buildFinanceMonthSummary } from '@/lib/finance/calc'
 import { canManageFinance, canViewFinance, financeRowSchema, financeRowValues, financeTabCategories, FINANCE_PAYMENT_STATUSES, isAllowedInvoiceUrl, parseFinanceTab } from '@/lib/finance/finance'
 import {
@@ -17,7 +18,8 @@ import {
 } from '@/lib/finance/server'
 import { financeLockError } from '@/lib/finance/accessServer'
 import { parseFinanceListFilters } from '@/lib/overview/links'
-import { financeListConditions } from '@/lib/overview/listConditions'
+import { financeCountry, financeListConditions } from '@/lib/overview/listConditions'
+import { parsePeriod } from '@/lib/overview/period'
 
 export async function GET(request: Request) {
   const { session, error } = await requireSession()
@@ -53,7 +55,13 @@ export async function GET(request: Request) {
   const inMonth = (column: AnyColumn) => sql`(${column} >= ${monthStart}::date and ${column} < (${monthStart}::date + interval '1 month'))`
   // Invoiced this month (Due), paid this month (Paid, by payment date), or still Unpaid from any month.
   const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate), eq(idesignOrders.paymentStatus, 'Unpaid')))
+  // Country / Sales / Doctor options: every value among the tab's rows in the viewer's scope.
+  const optionsWhere = and(...conditions)
   if (category) conditions.push(eq(idesignOrders.category, category))
+  // Period: the invoice date, or the record's created date while no invoice has been issued.
+  const periodParam = searchParams.get('period')?.trim()
+  const period = periodParam ? parsePeriod(periodParam) : null
+  if (period) conditions.push(sql`coalesce(${idesignOrders.invoiceDate}, ${idesignOrders.sourceCreatedOn}) between ${period.start}::date and ${period.end}::date`)
   if (status) conditions.push(eq(idesignOrders.paymentStatus, status))
   if (overdueOnly) conditions.push(financeOverdueCondition(today))
   // Overview links add date ranges and doctor / sales / country filters.
@@ -72,26 +80,46 @@ export async function GET(request: Request) {
   const where = conditions.length ? and(...conditions) : undefined
 
   const db = getDb()
-  const [rows, totals, doctors, monthRows] = await Promise.all([
+  const portal = isPortalRole(role)
+  const [rows, totals, doctors, monthRows, scopeRows] = await Promise.all([
     financeBaseQuery().where(where).orderBy(desc(idesignOrders.sourceCreatedOn), desc(idesignOrders.id)).limit(limit).offset((page - 1) * limit),
     db.select({ count: count() }).from(idesignOrders).leftJoin(idesignCases, eq(idesignCases.importedOrderId, idesignOrders.id)).where(where),
     canManage ? getActiveDoctors() : Promise.resolve([]),
     financeBaseQuery().where(monthWhere),
+    portal ? Promise.resolve([]) : db.selectDistinct({ country: financeCountry, salesId: idesignOrders.salesAccountId, doctorId: idesignOrders.doctorAccountId }).from(idesignOrders).where(optionsWhere),
   ])
   const total = totals[0]?.count ?? 0
+  const filterOptions = await buildFilterOptions(scopeRows, searchParams.get('country')?.trim() || '', Number(searchParams.get('salesId')) || 0)
 
   return NextResponse.json({
     rows: rows.map((row) => serializeFinanceRow(row, canManage, today)),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     canManage,
+    viewer: portal ? 'portal' : isSalesRole(role) ? 'sales' : 'admin',
+    period,
     tab,
     summary: buildFinanceMonthSummary(monthRows.map((row) => ({ ...row, currency: row.originalCurrency })), month, today),
     options: {
       categories: tabCategories,
+      ...filterOptions,
       paymentStatuses: FINANCE_PAYMENT_STATUSES,
       doctors: doctors.map((doctor) => ({ id: doctor.id, name: doctor.fullName || doctor.username, clinicName: doctor.clinicName })),
     },
   })
+}
+
+/** Country, Sales and Doctor choices; Sales narrow to the chosen country, Doctors to the country and sales rep (as on the Overview). */
+async function buildFilterOptions(rows: Array<{ country: string | null; salesId: number | null; doctorId: number | null }>, country: string, salesId: number) {
+  const ids = [...new Set(rows.flatMap((row) => [row.salesId, row.doctorId]).filter((id): id is number => Boolean(id)))]
+  const names = new Map((ids.length ? await getDb().select({ id: adminUsers.id, fullName: adminUsers.fullName, username: adminUsers.username }).from(adminUsers).where(inArray(adminUsers.id, ids)) : []).map((user) => [user.id, user.fullName || user.username]))
+  const named = (list: Array<number | null>) => [...new Set(list)].filter((id): id is number => Boolean(id && names.has(id))).map((id) => ({ id, name: names.get(id)! })).sort((left, right) => left.name.localeCompare(right.name))
+  const inCountry = rows.filter((row) => !country || row.country === country)
+  return {
+    // "-" is the placeholder for an unknown country.
+    countries: [...new Set(rows.map((row) => row.country).filter((value): value is string => Boolean(value) && value !== '-'))].sort(),
+    sales: named(inCountry.map((row) => row.salesId)),
+    filterDoctors: named(inCountry.filter((row) => !salesId || row.salesId === salesId).map((row) => row.doctorId)),
+  }
 }
 
 export async function POST(request: Request) {

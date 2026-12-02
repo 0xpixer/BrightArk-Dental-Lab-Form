@@ -2,13 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { upload } from '@vercel/blob/client'
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, Cog, Settings, Download, ExternalLink, FileDown, FileText, Link2, Pencil, PencilLine, Plus, Save, Search, Trash2, Upload, X } from 'lucide'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, Cog, Globe, Layers, Settings, SlidersHorizontal, Stethoscope, Users, Wallet, Download, ExternalLink, FileDown, FileText, Link2, Pencil, PencilLine, Plus, Save, Search, Trash2, Upload, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { categoryLabel } from '@/lib/idesign/orders'
 import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
 import { computeFinanceTotal, FINANCE_CURRENCIES, FINANCE_PAYMENT_STATUSES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
 import HScroll from '@/components/ui/HScroll'
-import { describeListFilters, financeListHref, LIST_FILTER_KEYS, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
+import { describeListFilters, financeListHref, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
+import { parsePeriod, periodOptions } from '@/lib/overview/period'
+import { FilterSelect, PeriodRange, PeriodSelect } from '@/components/overview/OverviewFilters'
 
 interface FinanceRow {
   id: number
@@ -70,6 +72,12 @@ const STATUS_LABELS: Record<string, string> = { 'Invoice not issue': 'No invoice
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status
 
 type Area = 'admin' | 'portal'
+/** Same filters as the Overview, kept in the URL. Period goes by invoice date (created date before an invoice is issued). */
+interface Filters { period: string; country: string; salesId: string; doctorId: string; category: string; status: string; overdue: string }
+const EMPTY_FILTERS: Filters = { period: '', country: '', salesId: '', doctorId: '', category: '', status: '', overdue: '' }
+const URL_FILTER_KEYS = ['period', 'country', 'salesId', 'doctorId', 'category', 'status', 'overdue'] as const
+/** Date filters an Overview tile or month card adds; shown as chips. */
+const DATE_LINK_KEYS = ['invoiced', 'invoiceFrom', 'invoiceTo', 'paidFrom', 'paidTo'] as const
 const TAB_LABELS: Record<FinanceTab, string> = { overview: 'Overview', aligners: 'Clear Aligners', dental: 'Dental Lab', devices: 'Devices & Service' }
 const ADD_LABELS: Record<FinanceTab, string> = { overview: 'Add record', aligners: 'Add aligner record', dental: 'Add Dental Lab record', devices: 'Add device or service record' }
 
@@ -101,10 +109,12 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
-  const [status, setStatus] = useState('')
-  const [overdueOnly, setOverdueOnly] = useState(false)
-  // Overview links carry the tab, status, overdue, category, date ranges and doctor / sales / country in the URL.
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const { category, status } = filters
+  const overdueOnly = filters.overdue === '1'
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [customPeriod, setCustomPeriod] = useState(false)
+  // Overview links and month cards add invoice / payment date ranges, shown as chips.
   // Nothing loads until the URL is read, so the first request is already filtered.
   const [linkFilters, setLinkFilters] = useState<FinanceListFilters>({})
   const [ready, setReady] = useState(false)
@@ -112,23 +122,62 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     const params = new URLSearchParams(window.location.search)
     const parsed = parseFinanceListFilters(params)
     setTab(parseFinanceTab(params.get('tab')))
-    if (parsed.overdue) setOverdueOnly(true)
-    if (parsed.status && (FINANCE_PAYMENT_STATUSES as readonly string[]).includes(parsed.status)) setStatus(parsed.status)
-    if (parsed.category) setCategory(parsed.category)
-    setLinkFilters({ invoiced: parsed.invoiced, invoiceFrom: parsed.invoiceFrom, invoiceTo: parsed.invoiceTo, paidFrom: parsed.paidFrom, paidTo: parsed.paidTo, country: parsed.country, salesId: parsed.salesId, doctorId: parsed.doctorId })
+    setFilters({
+      period: params.get('period')?.trim() ?? '',
+      country: parsed.country ?? '',
+      salesId: parsed.salesId ?? '',
+      doctorId: parsed.doctorId ?? '',
+      category: parsed.category ?? '',
+      status: parsed.status && (FINANCE_PAYMENT_STATUSES as readonly string[]).includes(parsed.status) ? parsed.status : '',
+      overdue: parsed.overdue ? '1' : '',
+    })
+    setLinkFilters({ invoiced: parsed.invoiced, invoiceFrom: parsed.invoiceFrom, invoiceTo: parsed.invoiceTo, paidFrom: parsed.paidFrom, paidTo: parsed.paidTo })
     setReady(true)
   }, [])
   const linkChips = describeListFilters(linkFilters)
-  function clearLinkFilters() {
+  const period = useMemo(() => filters.period ? parsePeriod(filters.period) : null, [filters.period])
+  const presetPeriods = useMemo(() => periodOptions(), [])
+  const showRange = customPeriod || period?.kind === 'range'
+
+  function syncUrl(nextFilters: Filters, nextLinks: FinanceListFilters) {
     const url = new URL(window.location.href)
-    for (const key of LIST_FILTER_KEYS) url.searchParams.delete(key)
+    for (const key of URL_FILTER_KEYS) {
+      if (nextFilters[key]) url.searchParams.set(key, nextFilters[key])
+      else url.searchParams.delete(key)
+    }
+    const linkParams = new URLSearchParams(financeListHref('', nextLinks).replace(/^\?/, ''))
+    for (const key of DATE_LINK_KEYS) {
+      const value = linkParams.get(key)
+      if (value) url.searchParams.set(key, value)
+      else url.searchParams.delete(key)
+    }
     window.history.replaceState(null, '', url)
-    setLinkFilters({})
+  }
+  function applyFilters(nextFilters: Filters, nextLinks: FinanceListFilters = linkFilters) {
+    setFilters(nextFilters)
+    setLinkFilters(nextLinks)
     setPage(1)
+    syncUrl(nextFilters, nextLinks)
+  }
+  function updateFilter(key: keyof Filters, value: string) {
+    const next = { ...filters, [key]: value }
+    // As on the Overview: a new country clears sales and doctor, a new sales rep clears the doctor.
+    if (key === 'country') { next.salesId = ''; next.doctorId = '' }
+    if (key === 'salesId') next.doctorId = ''
+    applyFilters(next)
+  }
+  function clearLinkFilters() {
+    applyFilters(filters, {})
+  }
+  function resetFilters() {
+    setCustomPeriod(false)
+    setSearch('')
+    applyFilters(EMPTY_FILTERS, {})
   }
   const [canManage, setCanManage] = useState(false)
   const [summary, setSummary] = useState<FinanceMonthSummary | null>(null)
-  const [options, setOptions] = useState<{ categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[] }>({ categories: [], paymentStatuses: [], doctors: [] })
+  const [options, setOptions] = useState<{ categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[]; countries?: string[]; sales?: Array<{ id: number; name: string }>; filterDoctors?: Array<{ id: number; name: string }> }>({ categories: [], paymentStatuses: [], doctors: [] })
+  const [viewer, setViewer] = useState<'admin' | 'sales' | 'portal'>(area === 'portal' ? 'portal' : 'admin')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
@@ -141,6 +190,10 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     const params = new URLSearchParams({ page: String(page), limit: '25' })
     if (search.trim()) params.set('search', search.trim())
     params.set('tab', tab)
+    if (filters.period) params.set('period', filters.period)
+    if (filters.country) params.set('country', filters.country)
+    if (filters.salesId) params.set('salesId', filters.salesId)
+    if (filters.doctorId) params.set('doctorId', filters.doctorId)
     if (category) params.set('category', category)
     if (status) params.set('status', status)
     if (overdueOnly) params.set('overdue', '1')
@@ -154,6 +207,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
       setTotal(payload.pagination.total)
       setTotalPages(payload.pagination.totalPages)
       setCanManage(Boolean(payload.canManage))
+      if (payload.viewer) setViewer(payload.viewer)
       setOptions(payload.options)
       setSummary(payload.summary ?? null)
     } catch (loadError) {
@@ -161,7 +215,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     } finally {
       setLoading(false)
     }
-  }, [page, search, category, status, overdueOnly, tab, unlockToken, onLocked, ready, linkFilters])
+  }, [page, search, filters, category, status, overdueOnly, tab, unlockToken, onLocked, ready, linkFilters])
 
   useEffect(() => {
     const timer = window.setTimeout(load, search ? 250 : 0)
@@ -172,12 +226,13 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     if (value === tab) return
     cancelEdit()
     setTab(value)
-    setCategory('')
-    setPage(1)
     const url = new URL(window.location.href)
     if (value !== 'overview') url.searchParams.set('tab', value)
     else url.searchParams.delete('tab')
     window.history.replaceState(null, '', url)
+    // Categories differ per tab, so the category filter clears.
+    if (category) applyFilters({ ...filters, category: '' })
+    else setPage(1)
   }
 
   // Each month card filters the table to exactly the rows it counts (see buildFinanceMonthSummary).
@@ -193,13 +248,8 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const activeMonthCard = monthRange ? MONTH_CARD_KEYS.find((card) => { const target = monthCardFilters(card); return target.status === status && target.overdue === overdueOnly && sameDates(target.filters, linkFilters) }) ?? null : null
   function selectMonthCard(card: MonthCardKey) {
     const keep = { ...linkFilters, invoiced: undefined, invoiceFrom: undefined, invoiceTo: undefined, paidFrom: undefined, paidTo: undefined }
-    if (activeMonthCard === card) { setStatus(''); setOverdueOnly(false); setLinkFilters(keep) } else { const target = monthCardFilters(card); setStatus(target.status); setOverdueOnly(target.overdue); setLinkFilters({ ...keep, ...target.filters }) }
-    setPage(1)
-  }
-
-  function updateFilter<T>(setter: (value: T) => void, value: T) {
-    setter(value)
-    setPage(1)
+    if (activeMonthCard === card) applyFilters({ ...filters, status: '', overdue: '' }, keep)
+    else { const target = monthCardFilters(card); applyFilters({ ...filters, status: target.status, overdue: target.overdue ? '1' : '' }, { ...keep, ...target.filters }) }
   }
 
   function startEdit(row: FinanceRow) {
@@ -297,6 +347,11 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     }
   }
 
+  // Country, Sales and Doctor are for staff; a doctor's portal only sees its own records.
+  const scopeFilters = viewer !== 'portal'
+  const showSalesFilter = scopeFilters && (viewer !== 'sales' || (options.sales?.length ?? 0) > 1)
+  const filterColumns = ['md:grid-cols-2', '', 'md:grid-cols-4', 'md:grid-cols-5'][(scopeFilters ? 2 : 0) + (showSalesFilter ? 1 : 0)]
+  const activeFilterCount = (['country', 'salesId', 'doctorId', 'category', 'status', 'overdue'] as const).filter((key) => filters[key]).length
   const doctorColumn = showDoctor || canManage
   const columnCount = 10 + (canManage ? 1 : 0)
   const displayRows = useMemo(() => editingId === NEW_ROW_ID ? [newRowPlaceholder(), ...rows] : rows, [editingId, rows])
@@ -319,16 +374,34 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
 
       <MonthCards summary={summary} loading={loading && !summary} active={activeMonthCard} onSelect={selectMonthCard} />
 
-      <section className="rounded-card border border-border bg-surface p-3">
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="relative">
-            <span className="sr-only">Search finance records</span>
-            <span className="pointer-events-none absolute left-3 top-3"><MorphIcon icon={Search} className="h-4 w-4 text-text-muted" /></span>
-            <input type="search" value={search} onChange={(event) => updateFilter(setSearch, event.target.value)} placeholder="Search patient, order, invoice or product" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" />
-          </label>
-          <FilterSelect label="Categories" value={category} options={options.categories} format={categoryLabel} onChange={(value) => updateFilter(setCategory, value)} />
-          <FilterSelect label="Payment statuses" value={status} options={options.paymentStatuses} format={statusLabel} onChange={(value) => updateFilter(setStatus, value)} />
-          <label className="flex h-11 items-center gap-2 rounded-card border border-border bg-surface px-3 text-sm text-text md:h-10"><input type="checkbox" checked={overdueOnly} onChange={(event) => updateFilter(setOverdueOnly, event.target.checked)} className="h-4 w-4 accent-[#f97316]" />Overdue only</label>
+      {/* Filters, laid out as on the Overview: always visible on desktop, collapsible on phones (the period stays visible). */}
+      <section className="rounded-card border border-border bg-surface">
+        <div className="grid gap-3 p-4 md:hidden">
+          <PeriodSelect value={filters.period} period={period} options={presetPeriods} custom={showRange} allLabel="All time" onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} />
+          {showRange && <PeriodRange period={period} onChange={(value) => updateFilter('period', value)} />}
+        </div>
+        <button type="button" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} className="flex h-12 w-full items-center justify-between gap-3 border-t border-border px-4 text-sm font-semibold text-text md:hidden">
+          <span className="flex items-center gap-2"><MorphIcon icon={SlidersHorizontal} className="h-4 w-4" />Filters{activeFilterCount ? <span className="rounded-full bg-text px-2 py-0.5 text-[11px] text-white">{activeFilterCount}</span> : null}</span>
+          <span className="text-xs font-medium text-text-muted">{scopeFilters ? filters.country || 'All countries' : ''}</span>
+        </button>
+        <div className={`${filtersOpen ? 'grid' : 'hidden'} gap-3 border-t border-border p-4 md:grid md:border-0`}>
+          <div className={`grid gap-3 ${filterColumns}`}>
+            <div className="hidden md:block"><PeriodSelect value={filters.period} period={period} options={presetPeriods} custom={showRange} allLabel="All time" onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} /></div>
+            {scopeFilters && <FilterSelect icon={Globe} label="Country" value={filters.country} onChange={(value) => updateFilter('country', value)} allLabel="All countries" options={(options.countries ?? []).map((value) => ({ value, label: value }))} />}
+            {showSalesFilter && <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel={viewer === 'sales' ? 'My team' : 'All sales'} options={(options.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
+            {scopeFilters && <FilterSelect icon={Stethoscope} label="Doctor" value={filters.doctorId} onChange={(value) => updateFilter('doctorId', value)} allLabel={viewer === 'sales' ? 'All my doctors' : 'All doctors'} options={(options.filterDoctors ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
+            <FilterSelect icon={Layers} label="Category" value={category} onChange={(value) => updateFilter('category', value)} allLabel="All categories" options={options.categories.map((value) => ({ value, label: categoryLabel(value) }))} />
+          </div>
+          {showRange && <PeriodRange period={period} onChange={(value) => updateFilter('period', value)} className="hidden max-w-md md:grid" />}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] lg:items-end">
+            <label className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+              <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-text-muted"><MorphIcon icon={Search} className="h-3.5 w-3.5" />Search</span>
+              <input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Patient, order, invoice or product" className="h-11 w-full rounded-card border border-border bg-surface px-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10 md:h-10" />
+            </label>
+            <FilterSelect icon={Wallet} label="Payment status" value={status} onChange={(value) => updateFilter('status', value)} allLabel="All statuses" options={options.paymentStatuses.map((value) => ({ value, label: statusLabel(value) }))} />
+            <label className={`flex h-11 items-center gap-2 self-end rounded-card border bg-surface px-3 text-sm text-text md:h-10 ${overdueOnly ? 'border-text font-semibold' : 'border-border'}`}><input type="checkbox" checked={overdueOnly} onChange={(event) => updateFilter('overdue', event.target.checked ? '1' : '')} className="h-4 w-4 accent-[#f97316]" />Overdue only</label>
+          </div>
+          {(activeFilterCount > 0 || filters.period || search || linkChips.length > 0) && <button type="button" onClick={resetFilters} className="h-10 rounded-card border border-border text-xs font-semibold text-text hover:bg-bg md:h-8 md:w-fit md:justify-self-end md:px-3">Reset filters</button>}
         </div>
       </section>
 
@@ -540,10 +613,6 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
       return <button key={card.key} type="button" aria-pressed={isActive} title={isActive ? 'Show all records' : card.hint} onClick={() => onSelect(card.key)} className={`block w-full rounded-card border bg-surface p-4 text-left transition-colors hover:border-neutral-400 ${isActive ? 'border-text ring-2 ring-text/10' : 'border-border'}`}>{body}</button>
     })}
   </section>
-}
-
-function FilterSelect({ label, value, options, format = (option) => option, onChange }: { label: string; value: string; options: string[]; format?: (option: string) => string; onChange: (value: string) => void }) {
-  return <label><span className="sr-only">{label}</span><select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 w-full rounded-card border border-border bg-surface px-3 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10"><option value="">All {label.toLowerCase()}</option>{options.map((option) => <option key={option} value={option}>{format(option)}</option>)}</select></label>
 }
 
 /** Patient name (links to the order), then doctor and order number in small grey text. */

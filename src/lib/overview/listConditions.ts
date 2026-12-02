@@ -38,7 +38,8 @@ export function caseListConditions(filters: CaseListFilters): SQL[] {
   return conditions
 }
 
-const financeCountry = sql`coalesce(
+/** A finance row's country: the doctor's, then the spreadsheet's, then the sales rep's. */
+export const financeCountry = sql<string | null>`coalesce(
   nullif((select u.country from admin_users u where u.id = ${idesignOrders.doctorAccountId}), ''),
   nullif(${idesignOrders.country}, ''),
   nullif((select u.country from admin_users u where u.id = ${idesignOrders.salesAccountId}), '')
