@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { canAssignIDesignOrders, canCreateIDesignCases, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canResubmitIDesignCase, canManageIDesignSchedule, canPublishIDesignPlans, canViewIDesign, getIDesignAccessCondition, getIDesignCaseAccessCondition } from './access'
+import { canAssignIDesignOrders, canChangeIDesignStatus, iDesignStatusOptions, canCreateIDesignCases, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canResubmitIDesignCase, canManageIDesignSchedule, canPublishIDesignPlans, canViewIDesign, getIDesignAccessCondition, getIDesignCaseAccessCondition } from './access'
 
 const dialect = new PgDialect()
 
@@ -100,4 +100,30 @@ test('allows Lab Admin, Superadmin and Treatment Plan Designers to download case
   for (const role of ['doctor', 'clinic_staff', 'sales']) {
     assert.equal(canDownloadIDesignCaseFiles(role), false)
   }
+})
+
+test('only Superadmin suspends a case or changes a suspended one', () => {
+  assert.equal(canChangeIDesignStatus('superadmin', 'Delivered', 'Suspended'), true)
+  assert.equal(canChangeIDesignStatus('superadmin', 'Suspended', 'In Production'), true)
+  assert.equal(canChangeIDesignStatus('admin', 'Delivered', 'Suspended'), false)
+  assert.equal(canChangeIDesignStatus('admin', 'Suspended', 'Delivered'), false)
+  assert.equal(canChangeIDesignStatus('admin', 'Approved', 'Delivered'), true)
+  assert.ok(!iDesignStatusOptions('admin', 'Approved').includes('Suspended'))
+  assert.deepEqual(iDesignStatusOptions('admin', 'Suspended'), [])
+  assert.ok(iDesignStatusOptions('superadmin', 'Approved').includes('Suspended'))
+})
+
+test('Treatment Plan Designers move cases through In Production, Produced and Shipped only', () => {
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Approved', 'In Production'), true)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'In Production', 'Produced'), true)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Produced', 'Shipped'), true)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Shipped', 'In Production'), true)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Shipped', 'Delivered'), false)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Lab Designing', 'In Production'), false)
+  assert.equal(canChangeIDesignStatus('treatment_designer', 'Approved', 'Canceled'), false)
+  assert.deepEqual(iDesignStatusOptions('treatment_designer', 'Approved'), ['Approved', 'In Production', 'Produced', 'Shipped'])
+  assert.deepEqual(iDesignStatusOptions('treatment_designer', 'Produced'), ['In Production', 'Produced', 'Shipped'])
+  assert.deepEqual(iDesignStatusOptions('treatment_designer', 'Delivered'), [])
+  assert.deepEqual(iDesignStatusOptions('sales', 'Approved'), [])
+  assert.deepEqual(iDesignStatusOptions('doctor', 'Approved'), [])
 })

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
-import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
+import { isDesignerRole, isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { NextResponse } from 'next/server'
 import { syncCaseFinanceAssignment } from '@/lib/finance/autoCreate'
 import { z } from 'zod'
@@ -15,7 +15,7 @@ import {
   idesignTreatmentPlans,
   idesignTreatmentSteps,
 } from '@/lib/db/schema'
-import { canApproveIDesignPlans, canAssignIDesignOrders, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canResubmitIDesignCase, canViewIDesign } from '@/lib/idesign/access'
+import { canApproveIDesignPlans, canAssignIDesignOrders, canChangeIDesignStatus, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canResubmitIDesignCase, canViewIDesign, iDesignStatusOptions } from '@/lib/idesign/access'
 import { IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
 import { createIDesignCaseSchema, IDESIGN_RETURNED_PROGRESS, IDESIGN_SUBMITTED_PROGRESS, updateIDesignCaseInformationSchema } from '@/lib/idesign/cases'
 import { queueDesignerAlignerNotification } from '@/lib/idesign/designerNotifications'
@@ -121,7 +121,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     } : null,
     permissions: {
       canManagePlans: canPublishIDesignPlans(session!.user.role),
-      canUpdateStatus: canManageIDesignPlans(session!.user.role),
+      canUpdateStatus: iDesignStatusOptions(session!.user.role, caseRow.latestProgress).length > 0,
+      statusOptions: iDesignStatusOptions(session!.user.role, caseRow.latestProgress),
       canApprovePlans: canApproveIDesignPlans(session!.user.role),
       canManageSchedule: canManageIDesignSchedule(session!.user.role),
       canViewEditablePlan: ['superadmin', 'admin', 'sales', 'sales_director', 'doctor', 'clinic_staff', 'treatment_designer'].includes(session!.user.role),
@@ -165,14 +166,16 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (error) return error
   const role = session!.user.role
   const canManage = canManageIDesignPlans(role)
-  if (!canManage && !isPortalRole(role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  // Treatment Plan Designers may only change the status, within the production run (checked below).
+  const isDesigner = isDesignerRole(role)
+  if (!canManage && !isPortalRole(role) && !isDesigner) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const caseId = Number(params.id)
   if (!Number.isInteger(caseId)) return NextResponse.json({ error: 'Invalid case' }, { status: 400 })
   const caseRow = await getAccessibleIDesignCase(caseId, Number(session!.user.id), session!.user.role)
   if (!caseRow) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
   // Doctors and clinic staff can only edit or resubmit a case that is back in Entering Info.
-  if (!canManage && !canResubmitIDesignCase(role, caseRow.latestProgress)) {
+  if (!canManage && !isDesigner && !canResubmitIDesignCase(role, caseRow.latestProgress)) {
     return NextResponse.json({ error: 'This case can no longer be edited. Refresh the page to see its current status.' }, { status: 403 })
   }
 
@@ -180,7 +183,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (!parsed.success) return NextResponse.json({ error: 'Please check the case information and try again', details: parsed.error.flatten() }, { status: 400 })
 
   const isPortalAction = 'action' in parsed.data && (parsed.data.action === 'update_case_information' || parsed.data.action === 'resubmit_case')
-  if (!canManage && !isPortalAction) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (isDesigner && !('latestProgress' in parsed.data)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!canManage && !isDesigner && !isPortalAction) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   if ('action' in parsed.data && parsed.data.action === 'assign_owners') {
     if (!canAssignIDesignOrders(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -281,6 +285,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 
   if (!('latestProgress' in parsed.data)) return NextResponse.json({ error: 'Invalid case update' }, { status: 400 })
+  if (parsed.data.latestProgress === caseRow.latestProgress) return NextResponse.json({ success: true })
+  if (!canChangeIDesignStatus(role, caseRow.latestProgress, parsed.data.latestProgress)) {
+    return NextResponse.json({ error: `You cannot change this order from ${caseRow.latestProgress} to ${parsed.data.latestProgress}` }, { status: 403 })
+  }
   const now = new Date()
   await getDb().update(idesignCases).set({ latestProgress: parsed.data.latestProgress, updatedAt: now }).where(eq(idesignCases.id, caseId))
   if (caseRow.importedOrderId) {

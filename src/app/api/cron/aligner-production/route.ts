@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, or, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, notInArray, or, isNull, sql } from 'drizzle-orm'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, alignerProduction, idesignCases, idesignOrders, idesignTreatmentCourses } from '@/lib/db/schema'
@@ -37,7 +37,8 @@ export async function GET(request: NextRequest) {
     .where(and(
       sql`${nextProductionDueSql} <= ${today}::date`,
       or(isNull(alignerProduction.notifiedBatch), sql`${alignerProduction.notifiedBatch} <> ${alignerProduction.deliveredBatch}`),
-      ne(idesignCases.latestProgress, 'Canceled'),
+      // A canceled or suspended order is not produced further.
+      notInArray(idesignCases.latestProgress, ['Canceled', 'Suspended']),
     ))
   const due = candidates.filter((row) => isProductionReminderDue(row, today))
   if (due.length === 0) return NextResponse.json({ success: true, due: 0, emailsSent: 0, date: today })
