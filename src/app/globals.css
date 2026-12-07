@@ -148,6 +148,8 @@ main:has(> .dental-anatomy-frame) {
 .academy-prose blockquote { @apply border-l-4 border-primary/40 bg-bg px-4 py-2 text-text-muted; }
 .academy-prose hr { @apply my-8 border-border; }
 .academy-prose img, .academy-prose video { @apply my-2 h-auto max-w-full rounded-card border border-border; }
+/* Portrait illustrations would otherwise fill several screens. */
+.academy-prose img { @apply max-h-[480px] w-auto; }
 .academy-prose video { @apply w-full bg-black; }
 .academy-prose table { @apply block w-full overflow-x-auto border-collapse text-sm; }
 .academy-prose th, .academy-prose td { @apply border border-border px-3 py-2 text-left align-top; }
