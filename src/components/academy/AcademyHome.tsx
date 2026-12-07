@@ -9,16 +9,9 @@ const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC'
 /** The Academy listing: header, one card grid per section, then Training Sessions. Shared by /portal and /admin. */
 export function AcademyHome({ basePath, articles, events, manageHref }: { basePath: string; articles: AcademyArticle[]; events: AcademyEvent[]; manageHref?: string }) {
   return <div className="mx-auto max-w-6xl space-y-8">
-    <header className="overflow-hidden rounded-card border border-border bg-surface">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/academy/b197a63899bf49c19f743778.webp" alt="BrightArk Academy dental professional training" className="h-28 w-full object-cover sm:h-40" />
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-2xl">
-          <h1 className="text-xl font-semibold text-text sm:text-2xl">BrightArk Academy for Dental Professionals</h1>
-          <p className="mt-2 text-sm text-text-muted">BrightArk Academy brings together structured training programs, real-case workshops, and industry-leading instructors to help you grow — at your own pace, on your own terms.</p>
-        </div>
-        {manageHref && <Link href={manageHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card border border-border px-4 text-sm font-semibold text-text hover:bg-bg"><MorphIcon icon={Settings2} className="h-4 w-4" />Manage Academy</Link>}
-      </div>
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-xl font-semibold text-text">Academy</h1>
+      {manageHref && <Link href={manageHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card border border-border px-4 text-sm font-semibold text-text hover:bg-bg"><MorphIcon icon={Settings2} className="h-4 w-4" />Manage Academy</Link>}
     </header>
 
     {ACADEMY_SECTIONS.map((section) => {

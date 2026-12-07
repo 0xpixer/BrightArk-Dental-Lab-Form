@@ -25,9 +25,8 @@ export function FaqPage({ academyBasePath }: { academyBasePath: string }) {
   const toggle = (key: string) => setOpen((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })
 
   return <div className="mx-auto max-w-4xl space-y-6">
-    <header className="rounded-card border border-border bg-surface p-5">
-      <h1 className="text-xl font-semibold text-text sm:text-2xl">Frequently Asked Questions</h1>
-      <p className="mt-2 text-sm text-text-muted">Quick answers drawn from BrightArk Academy: clear aligner basics, daily care, case submission, the portal, plan review, attachment bonding and IPR.</p>
+    <header>
+      <h1 className="text-xl font-semibold text-text">FAQ</h1>
       <div className="relative mt-4">
         <MorphIcon icon={Search} className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search questions, e.g. how to bond attachments, IPR, retainer…" aria-label="Search FAQ" className="h-11 w-full rounded-card border border-border bg-grey-input pl-9 pr-10 text-sm text-text outline-none transition-[border-color,box-shadow] focus:border-secondary focus:ring-2 focus:ring-secondary/20 [&::-webkit-search-cancel-button]:hidden" />
