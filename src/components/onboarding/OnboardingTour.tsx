@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, Download, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { InstallAppGuide, useInstallApp } from '@/components/installApp/InstallAppGuide'
+import { readTourPreference, TOUR_EVENT, writeTourPreference } from '@/lib/onboarding/tour'
 
 /** Sidebar elements carry `data-tour="<id>"`; steps whose element is missing (e.g. Finance hidden) are skipped. */
 const STEPS = [
@@ -15,14 +16,14 @@ const STEPS = [
   { id: 'finance', title: 'Finance', body: 'See your invoices and what has been paid or is still due.' },
 ] as const
 
-const doneKey = (userId: string) => `brightark-tour-done:${userId}`
 const FORCE_PARAM = 'tour'
 
 type Rect = { top: number; left: number; width: number; height: number }
 
 /**
- * First-login product tour over the sidebar. Shown once per account (per browser) to accounts the server
- * marks as new; `?tour=1` replays it. On phones it opens the navigation drawer while it runs.
+ * First-login product tour over the sidebar. Shown to accounts the server marks as new until they close it,
+ * and again whenever the "Getting-started tour" switch in My Profile is turned on (or with `?tour=1`).
+ * On phones it opens the navigation drawer while it runs.
  */
 export function OnboardingTour({ userId, eligible, setDrawerOpen }: { userId: string; eligible: boolean; setDrawerOpen: (open: boolean) => void }) {
   const [steps, setSteps] = useState<typeof STEPS[number][] | null>(null)
@@ -34,21 +35,26 @@ export function OnboardingTour({ userId, eligible, setDrawerOpen }: { userId: st
   const cardRef = useRef<HTMLDivElement>(null)
   const [cardHeight, setCardHeight] = useState(220)
 
-  useEffect(() => {
-    const forced = new URLSearchParams(window.location.search).get(FORCE_PARAM) === '1'
-    let done = false
-    try { done = window.localStorage.getItem(doneKey(userId)) === '1' } catch { /* storage blocked */ }
-    if (!forced && (!eligible || done)) return
+  const start = useCallback(() => {
     const isMobile = !window.matchMedia('(min-width: 768px)').matches
     setMobile(isMobile)
+    setIndex(0)
     // Wait a beat for the sidebar to settle (it closes its drawer on mount), then open the drawer on phones
     // and keep the steps whose element exists.
-    const timer = window.setTimeout(() => {
+    return window.setTimeout(() => {
       if (isMobile) setDrawerOpen(true)
       setSteps(STEPS.filter((step) => document.querySelector(`[data-tour="${step.id}"]`)))
     }, 400)
-    return () => window.clearTimeout(timer)
-  }, [eligible, userId, setDrawerOpen])
+  }, [setDrawerOpen])
+
+  useEffect(() => {
+    const forced = new URLSearchParams(window.location.search).get(FORCE_PARAM) === '1'
+    const timer = forced || readTourPreference(userId, eligible) ? start() : undefined
+    // The profile switch turns the tour back on: run it right away.
+    const onChange = (event: Event) => { if ((event as CustomEvent<{ on: boolean }>).detail?.on) start() }
+    window.addEventListener(TOUR_EVENT, onChange)
+    return () => { window.clearTimeout(timer); window.removeEventListener(TOUR_EVENT, onChange) }
+  }, [eligible, userId, start])
 
   const step = steps?.[index]
 
@@ -80,8 +86,8 @@ export function OnboardingTour({ userId, eligible, setDrawerOpen }: { userId: st
   }, [step])
 
   const close = useCallback(() => {
-    try { window.localStorage.setItem(doneKey(userId), '1') } catch { /* storage blocked */ }
     setSteps(null)
+    writeTourPreference(userId, false)
     if (mobile) setDrawerOpen(false)
     const url = new URL(window.location.href)
     if (url.searchParams.has(FORCE_PARAM)) { url.searchParams.delete(FORCE_PARAM); window.history.replaceState(null, '', url) }

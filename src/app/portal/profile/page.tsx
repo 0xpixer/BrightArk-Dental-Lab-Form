@@ -1,3 +1,13 @@
+import { auth } from '@/auth'
 import { DoctorProfileForm } from '@/components/portal/DoctorProfileForm'
+import { TourSetting } from '@/components/onboarding/TourSetting'
+import { isTourEligible } from '@/lib/onboarding/tourServer'
 
-export default function PortalProfilePage() { return <DoctorProfileForm /> }
+export default async function PortalProfilePage() {
+  const session = await auth()
+  const userId = session?.user.id
+  return <>
+    <DoctorProfileForm />
+    {userId && <TourSetting userId={userId} eligible={await isTourEligible(Number(userId))} />}
+  </>
+}
