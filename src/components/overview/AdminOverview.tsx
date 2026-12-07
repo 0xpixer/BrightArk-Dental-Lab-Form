@@ -245,9 +245,7 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
   const labData = current && 'lab' in current ? current : null
   const devicesData = current && 'devices' in current ? current : null
   const viewer = data?.viewer ?? initialViewer
-  const sales = viewer === 'sales'
   const options = data?.options
-  const showSalesFilter = !sales || (options?.sales.length ?? 0) > 1
   const showCategory = tab !== 'lab'
   const activeFilters = (['country', 'salesId', 'doctorId', 'category'] as const).filter((key) => filters[key] && (showCategory || key !== 'category')).length
   const period = data?.period ?? null
@@ -259,15 +257,15 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
     period,
     viewer,
   }
-  const filterColumns = ['', '', '', 'md:grid-cols-3', 'md:grid-cols-4', 'md:grid-cols-5'][3 + (showSalesFilter ? 1 : 0) + (showCategory ? 1 : 0)]
+  const filterColumns = ['', '', '', 'md:grid-cols-3', 'md:grid-cols-4', 'md:grid-cols-5'][4 + (showCategory ? 1 : 0)]
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-10" onClickCapture={rememberOverviewReturn}>
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{sales ? 'Overview' : 'Operations'}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Operations</p>
           <h1 className="mt-1 text-2xl font-semibold leading-tight text-text sm:text-[28px]">{designer ? 'Design overview' : 'Overview'}{filters.country ? <span className="text-text-muted"> · {filters.country}</span> : ''}</h1>
-          <p className="mt-1 text-sm text-text-muted">{designer ? 'Cases waiting on design and approval.' : sales ? 'What is happening across your doctors.' : 'What needs follow-up across BrightArk today.'}</p>
+          <p className="mt-1 text-sm text-text-muted">{designer ? 'Cases waiting on design and approval.' : 'What needs follow-up across BrightArk today.'}</p>
         </div>
         {!designer && (
           <nav className="grid grid-cols-3 rounded-card border border-border bg-surface p-1 sm:inline-grid" aria-label="Overview section">
@@ -292,8 +290,9 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
           <div className={`grid gap-3 ${filterColumns}`}>
             <div className="hidden md:block"><PeriodSelect value={period?.value ?? filters.period} period={period} options={data?.periodOptions} custom={showRange} onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} /></div>
             <FilterSelect icon={Globe} label="Country" value={filters.country} onChange={(value) => updateFilter('country', value)} allLabel="All countries" options={(options?.countries ?? []).map((value) => ({ value, label: value }))} />
-            {showSalesFilter && <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel={sales ? 'My team' : 'All sales'} options={(options?.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
-            <FilterSelect icon={Stethoscope} label="Doctor" value={filters.doctorId} onChange={(value) => updateFilter('doctorId', value)} allLabel={sales ? 'All my doctors' : 'All doctors'} options={(options?.doctors ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />
+            {/* Sales see the same page as admins; the API limits every number and option to their own accounts and doctors. */}
+            <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel="All sales" options={(options?.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />
+            <FilterSelect icon={Stethoscope} label="Doctor" value={filters.doctorId} onChange={(value) => updateFilter('doctorId', value)} allLabel="All doctors" options={(options?.doctors ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />
             {showCategory && <FilterSelect icon={Layers} label="Category" value={filters.category} onChange={(value) => updateFilter('category', value)} allLabel="All categories" options={(options?.categories ?? []).map((value) => ({ value, label: categoryLabel(value) }))} />}
           </div>
           {showRange && <PeriodRange period={period} onChange={(value) => updateFilter('period', value)} className="hidden max-w-md md:grid" />}
