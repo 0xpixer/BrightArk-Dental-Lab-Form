@@ -5,6 +5,10 @@ import { z } from 'zod'
 export const ACADEMY_SECTIONS = [
   { id: 'knowledge-base', title: 'Knowledge Base', subtitle: 'Understand everything about BrightArk products' },
   { id: 'clear-aligners-101', title: 'Clear Aligners 101', subtitle: 'Discover stories, tips, and insights' },
+  { id: 'clinical-cases', title: 'Clinical Cases', subtitle: 'Real cases and how BrightArk plans them' },
+  { id: 'plan-review', title: 'Treatment Plan Review', subtitle: 'A step-by-step checklist before you approve a plan' },
+  { id: 'attachment-bonding', title: 'Attachment Bonding', subtitle: 'Chairside steps and tips for bonding attachments' },
+  { id: 'ipr', title: 'Interproximal Reduction (IPR)', subtitle: 'When, how and how much to reduce' },
   { id: 'news', title: 'BrightArk News', subtitle: 'Latest update' },
 ] as const
 

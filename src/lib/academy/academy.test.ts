@@ -69,7 +69,15 @@ test('migration imports every Academy article with local images', async (t) => {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'))
   }
   const { rows } = await db.query<{ section: string; count: number }>(`SELECT section, count(*)::int AS count FROM academy_articles WHERE status = 'published' GROUP BY section ORDER BY section`)
-  assert.deepEqual(rows, [{ section: 'clear-aligners-101', count: 33 }, { section: 'knowledge-base', count: 5 }, { section: 'news', count: 4 }])
+  assert.deepEqual(rows, [
+    { section: 'attachment-bonding', count: 4 },
+    { section: 'clear-aligners-101', count: 12 },
+    { section: 'clinical-cases', count: 2 },
+    { section: 'ipr', count: 6 },
+    { section: 'knowledge-base', count: 6 },
+    { section: 'news', count: 4 },
+    { section: 'plan-review', count: 8 },
+  ])
   const articles = await db.query<{ slug: string; body_html: string; cover_image_url: string }>('SELECT slug, body_html, cover_image_url FROM academy_articles')
   for (const article of articles.rows) {
     assert.equal(sanitizeArticleHtml(article.body_html), article.body_html, `${article.slug} is stored sanitized`)
