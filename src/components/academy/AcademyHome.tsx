@@ -18,8 +18,8 @@ export function AcademyHome({ basePath, articles, events, manageHref }: { basePa
       const items = articles.filter((article) => article.section === section.id)
       if (!items.length) return null
       return <section key={section.id} aria-labelledby={`academy-${section.id}`}>
-        <h2 id={`academy-${section.id}`} className="text-lg font-semibold text-text">{section.title}</h2>
-        <p className="mt-0.5 text-sm text-text-muted">{section.subtitle}</p>
+        <div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 id={`academy-${section.id}`} className="text-sm font-semibold text-text">{section.title}</h2></div>
+        <p className="mt-1 text-xs text-text-muted">{section.subtitle}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((article) => <ArticleCard key={article.id} article={article} href={`${basePath}/${article.slug}`} />)}
         </div>
@@ -27,7 +27,7 @@ export function AcademyHome({ basePath, articles, events, manageHref }: { basePa
     })}
 
     {events.length > 0 && <section aria-labelledby="academy-training">
-      <h2 id="academy-training" className="text-lg font-semibold text-text">Training Sessions</h2>
+      <div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 id="academy-training" className="text-sm font-semibold text-text">Training Sessions</h2></div>
       <ul className="mt-4 divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
         {events.map((event) => {
           const date = new Date(`${event.eventDate}T00:00:00Z`)

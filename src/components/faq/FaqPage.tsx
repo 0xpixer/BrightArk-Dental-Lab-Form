@@ -40,7 +40,7 @@ export function FaqPage({ academyBasePath }: { academyBasePath: string }) {
     <p className="text-sm text-text-muted" aria-live="polite">{searching ? `${count} ${count === 1 ? 'result' : 'results'} for “${query.trim()}”` : `${count} questions`}</p>
 
     {groups.map((group) => <section key={group.id} aria-labelledby={group.title ? `faq-${group.id}` : undefined}>
-      {group.title && <h2 id={`faq-${group.id}`} className="mb-3 text-lg font-semibold text-text">{group.title}</h2>}
+      {group.title && <div className="mb-3 flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 id={`faq-${group.id}`} className="text-sm font-semibold text-text">{group.title}</h2></div>}
       <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
         {group.items.map((item) => {
           const key = item.q
