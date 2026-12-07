@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { BellRing, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
-import { batchOptions, PRODUCTION_INTERVAL_DAYS } from '@/lib/idesign/production'
+import { batchOptions, MAX_PRODUCTION_NOTE_LENGTH, PRODUCTION_INTERVAL_DAYS } from '@/lib/idesign/production'
 import HScroll from '@/components/ui/HScroll'
 
 interface ProductionRow {
@@ -21,9 +21,10 @@ interface ProductionRow {
   batchDeliveredOn: string | null
   nextProductionDue: string | null
   notifiedForCurrentBatch: boolean
+  note: string | null
 }
 
-type Update = { totalStages: number | null } | { deliveredBatch: number | null } | { batchDeliveredOn: string | null }
+type Update = { totalStages: number | null } | { deliveredBatch: number | null } | { batchDeliveredOn: string | null } | { note: string | null }
 
 export function AlignerProductionTable() {
   const [rows, setRows] = useState<ProductionRow[]>([])
@@ -78,11 +79,11 @@ export function AlignerProductionTable() {
     </header>
     {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
     <div className="overflow-hidden rounded-card border border-border bg-surface">
-      <HScroll><table className="w-full min-w-[880px]">
+      <HScroll><table className="w-full min-w-[1120px]">
         <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted"><tr>
-          <th className="px-4 py-3">Patient / Order No.</th><th className="px-4 py-3">Doctor</th><th className="px-4 py-3">Total Stages</th><th className="px-4 py-3">Delivered Stages</th><th className="px-4 py-3">Delivered Date</th><th className="px-4 py-3">Next Production Due</th>
+          <th className="px-4 py-3">Patient / Order No.</th><th className="px-4 py-3">Doctor</th><th className="px-4 py-3">Total Stages</th><SalesUpdateTh>Delivered Stages</SalesUpdateTh><th className="px-4 py-3">Delivered Date</th><th className="px-4 py-3">Next Production Due</th><SalesUpdateTh>Note</SalesUpdateTh>
         </tr></thead>
-        <tbody>{loading && rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</td></tr> : rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-text-muted">No clear aligner orders</td></tr> : rows.map((row) => {
+        <tbody>{loading && rows.length === 0 ? <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</td></tr> : rows.length === 0 ? <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-text-muted">No clear aligner orders</td></tr> : rows.map((row) => {
           const saving = savingId === row.caseId
           const effectiveTotal = row.totalStages ?? row.suggestedTotalStages
           const due = row.nextProductionDue
@@ -100,6 +101,7 @@ export function AlignerProductionTable() {
             </select></td>
             <td className="px-4 py-3"><DeliveredDateInput value={row.batchDeliveredOn} disabled={saving} label={`Delivered date for ${row.patientName}`} onSave={(value) => void update(row.caseId, { batchDeliveredOn: value })} /></td>
             <td className="px-4 py-3 text-sm">{due ? <span className={`inline-flex items-center gap-1.5 ${overdue ? 'font-semibold text-red-600' : 'text-text'}`}>{due}{row.notifiedForCurrentBatch && <span title="Reminder email sent for this batch"><MorphIcon icon={BellRing} className="h-3.5 w-3.5 text-text-muted" /></span>}</span> : <span className="text-text-muted">-</span>}</td>
+            <td className="px-4 py-3"><NoteInput value={row.note} disabled={saving} label={`Note for ${row.patientName}`} onSave={(value) => void update(row.caseId, { note: value })} /></td>
           </tr>
         })}</tbody>
       </table></HScroll>
@@ -129,4 +131,22 @@ function DeliveredDateInput({ value, disabled, label, onSave }: { value: string 
   useEffect(() => setDraft(value ?? ''), [value])
   const commit = () => { if ((draft || null) !== value) onSave(draft || null) }
   return <input type="date" value={draft} disabled={disabled} onChange={(event) => setDraft(event.target.value)} onBlur={commit} aria-label={label} title="Saves on blur" className="h-8 w-[138px] rounded border border-border bg-surface px-2 text-xs text-text outline-none focus:border-text disabled:opacity-50" />
+}
+
+/** Header of a column sales keep up to date: tinted, with a "sales update" caption. */
+function SalesUpdateTh({ children }: { children: React.ReactNode }) {
+  return <th className="bg-amber-50 px-4 py-3 text-amber-900">{children}<span className="mt-0.5 block text-[10px] font-medium normal-case text-amber-700">sales update</span></th>
+}
+
+function NoteInput({ value, disabled, label, onSave }: { value: string | null; disabled: boolean; label: string; onSave: (value: string | null) => void }) {
+  const [draft, setDraft] = useState(value ?? '')
+  useEffect(() => setDraft(value ?? ''), [value])
+  const commit = () => { const next = draft.trim() || null; if (next !== value) onSave(next) }
+  return <textarea rows={2} value={draft} maxLength={MAX_PRODUCTION_NOTE_LENGTH} disabled={disabled} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape') setDraft(value ?? '')
+      else if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.blur() }
+    }}
+    placeholder="Add a note" aria-label={label} title="Saves on blur or Enter · Shift+Enter for a new line · Esc to undo changes"
+    className="block min-h-8 w-56 resize-y rounded border border-border bg-surface px-2 py-1 text-xs leading-snug text-text outline-none placeholder:text-text-muted/70 focus:border-text disabled:opacity-50" />
 }

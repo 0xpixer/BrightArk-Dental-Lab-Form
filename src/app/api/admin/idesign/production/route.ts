@@ -61,6 +61,7 @@ export async function GET(request: Request) {
     batchDeliveredOn: alignerProduction.batchDeliveredOn,
     notifiedBatch: alignerProduction.notifiedBatch,
     notifiedAt: alignerProduction.notifiedAt,
+    note: alignerProduction.note,
     // Finance row: the imported spreadsheet row, or the one created for this order.
     paymentStatus: sql<string | null>`coalesce(${idesignOrders.paymentStatus}, ${caseFinance.paymentStatus})`,
     originalPrice: sql<string | null>`coalesce(${idesignOrders.originalPrice}, ${caseFinance.originalPrice})`,
@@ -105,6 +106,7 @@ export async function GET(request: Request) {
       batchDeliveredOn: row.batchDeliveredOn,
       nextProductionDue: nextProductionDue(row.deliveredBatch, row.batchDeliveredOn, row.totalStages ?? suggestedTotalStages),
       notifiedForCurrentBatch: row.deliveredBatch !== null && row.notifiedBatch === row.deliveredBatch,
+      note: row.note,
     } }),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   })

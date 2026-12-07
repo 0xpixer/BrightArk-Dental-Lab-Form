@@ -337,6 +337,13 @@
       "when": 1796173910195,
       "tag": "0047_academy_split_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796173911195,
+      "tag": "0048_aligner_production_note",
+      "breakpoints": true
     }
   ]
 }

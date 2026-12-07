@@ -31,6 +31,17 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (!caseRow || caseRow.orderType !== 'clear_aligner') return NextResponse.json({ error: 'Order not found' }, { status: 404 })
 
   const db = getDb()
+  const data = parsed.data
+  if ('note' in data) {
+    // A note changes only the note: the stage fields stay as they are.
+    const note = data.note?.trim() || null
+    const values = { note, updatedBy: Number(session!.user.id), updatedAt: new Date() }
+    await db.insert(alignerProduction).values({ caseId, ...values })
+      .onConflictDoUpdate({ target: alignerProduction.caseId, set: values })
+    await recordIDesignActivity({ caseId, eventType: 'production_updated', detail: note ? 'Production note updated' : 'Production note cleared', ...sessionActor(session!) })
+    return NextResponse.json({ success: true })
+  }
+
   const [[current], [course], [imported]] = await Promise.all([
     db.select().from(alignerProduction).where(eq(alignerProduction.caseId, caseId)).limit(1),
     db.select({ totalSteps: idesignTreatmentCourses.totalSteps }).from(idesignTreatmentCourses).where(eq(idesignTreatmentCourses.caseId, caseId)).limit(1),
@@ -43,7 +54,6 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     deliveredBatch: current?.deliveredBatch ?? null,
     batchDeliveredOn: current?.batchDeliveredOn ?? null,
   }
-  const data = parsed.data
   let detail: string
 
   if ('totalStages' in data) {

@@ -89,10 +89,14 @@ export function parseTotalStages(value: string | number | null | undefined) {
   return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_TOTAL_STAGES ? parsed : null
 }
 
+/** Longest note sales can keep on a production row. */
+export const MAX_PRODUCTION_NOTE_LENGTH = 2000
+
 const dateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), 'Invalid date')
 
 export const updateAlignerProductionSchema = z.union([
   z.object({ totalStages: z.number().int().min(1).max(MAX_TOTAL_STAGES).nullable() }),
   z.object({ deliveredBatch: z.number().int().min(1).nullable() }),
   z.object({ batchDeliveredOn: dateValue.nullable() }),
+  z.object({ note: z.string().max(MAX_PRODUCTION_NOTE_LENGTH).nullable() }),
 ])

@@ -105,4 +105,7 @@ test('update payload accepts one field at a time', () => {
   assert.equal(updateAlignerProductionSchema.safeParse({ deliveredBatch: 2 }).success, true)
   assert.equal(updateAlignerProductionSchema.safeParse({ batchDeliveredOn: '2026-02-30x' }).success, false)
   assert.equal(updateAlignerProductionSchema.safeParse({ batchDeliveredOn: '2026-02-03' }).success, true)
+  assert.equal(updateAlignerProductionSchema.safeParse({ note: 'Called the clinic' }).success, true)
+  assert.equal(updateAlignerProductionSchema.safeParse({ note: null }).success, true)
+  assert.equal(updateAlignerProductionSchema.safeParse({ note: 'x'.repeat(2001) }).success, false)
 })

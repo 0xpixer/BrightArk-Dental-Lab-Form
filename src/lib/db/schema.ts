@@ -514,6 +514,8 @@ export const alignerProduction = pgTable('aligner_production', {
   /** The batch the due reminder was sent for; a reminder goes out once per order per batch. */
   notifiedBatch: integer('notified_batch'),
   notifiedAt: timestamp('notified_at', { withTimezone: true, mode: 'date' }),
+  /** Free-text note sales keep on the order's production progress. */
+  note: text('note'),
   updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 })
