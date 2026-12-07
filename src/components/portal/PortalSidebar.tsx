@@ -13,6 +13,7 @@ import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
 import { InstallAppButton } from '@/components/installApp/InstallAppButton'
+import { OnboardingTour } from '@/components/onboarding/OnboardingTour'
 import { MobileDrawerBackdrop, MobileDrawerClose, MobileTopBar, sidebarAsideClass, useMobileDrawer } from '@/components/sidebar/MobileNav'
 
 const MODULES: Array<{ id: string; label: string; icon: IconNode; hoverIcon: IconNode; items: Array<{ href: string; label: string; icon: IconNode; hoverIcon: IconNode; external?: boolean }> }> = [
@@ -26,7 +27,7 @@ const MODULES: Array<{ id: string; label: string; icon: IconNode; hoverIcon: Ico
   ] },
 ]
 
-export function PortalSidebar({ username, role, financeVisible = true }: { username: string; role: string; financeVisible?: boolean }) {
+export function PortalSidebar({ userId, username, role, financeVisible = true, tourEligible = false }: { userId?: string; username: string; role: string; financeVisible?: boolean; tourEligible?: boolean }) {
   const pathname = usePathname()
   const { collapsed, toggleCollapsed } = useSidebarCollapse()
   const showLabels = !collapsed
@@ -41,8 +42,8 @@ export function PortalSidebar({ username, role, financeVisible = true }: { usern
     <aside className={sidebarAsideClass(drawer.open, collapsed)} aria-label="Main navigation">
     <div className="flex h-16 items-center justify-between border-b border-border px-3"><div className={`flex min-w-0 items-center ${showLabels ? 'md:gap-2' : ''}`}><Image src="/Logo-SVG.svg" alt="BrightArk" width={150} height={40} className={`h-10 w-auto ${showLabels ? '' : 'md:hidden'}`} /></div><MobileDrawerClose onClose={() => drawer.setOpen(false)} /><button type="button" onClick={toggleCollapsed} className={`hidden h-8 w-8 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:grid ${collapsed ? 'mx-auto' : ''}`} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed}><MorphIcon icon={collapsed ? PanelLeftOpen : PanelLeftClose} className="h-4 w-4" /></button></div>
     <nav className="flex-1 space-y-2 overflow-y-auto p-2">
-      <NavLink href="/portal/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
-      {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <SidebarModule key={module.id} id={module.id} label={module.label} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} />; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink key="finance" href="/portal/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
+      <NavLink tour="overview" href="/portal/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
+      {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <div key={module.id} data-tour={module.id === 'idesign' ? 'aligners' : 'dental'}><SidebarModule id={module.id} label={module.label} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} /></div>; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink tour="finance" key="finance" href="/portal/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
       <NavLink href="/portal/academy" label="Academy" icon={GraduationCap} hoverIcon={BookOpen} active={pathname.startsWith('/portal/academy')} showLabels={showLabels} />
       <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}<NavLink href="/portal/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/portal/profile')} showLabels={showLabels} /></div>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
@@ -55,6 +56,7 @@ export function PortalSidebar({ username, role, financeVisible = true }: { usern
       <button type="button" onClick={() => signOut({ callbackUrl: '/admin/login' })} title="Sign out" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`}><MorphIcon icon={LogOut} hoverIcon={DoorOpen} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>Sign Out</span></button>
     </div>
   </aside>
+    {userId && <OnboardingTour userId={userId} eligible={tourEligible} setDrawerOpen={drawer.setOpen} />}
   </>
 }
 
@@ -63,4 +65,4 @@ function isActive(pathname: string, href: string) {
   if (href === '/portal/orders') return pathname !== '/portal/orders/new' && pathname.startsWith(href)
   return pathname.startsWith(href)
 }
-function NavLink({ href, label, icon, hoverIcon, active, showLabels, child = false, external = false }: { href: string; label: string; icon: IconNode; hoverIcon: IconNode; active: boolean; showLabels: boolean; child?: boolean; external?: boolean }) { return <Link href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} title={label} className={`flex h-10 items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-sm font-medium transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${child ? 'text-xs' : ''} ${active ? child ? 'bg-[#f0f0f0] text-text' : 'bg-primary text-white' : 'text-text-muted hover:bg-bg hover:text-text'}`}><MorphIcon icon={icon} hoverIcon={hoverIcon} className={child ? 'h-4 w-4' : 'h-[18px] w-[18px]'} /><span className={`truncate ${showLabels ? '' : 'md:hidden'}`}>{label}</span></Link> }
+function NavLink({ tour, href, label, icon, hoverIcon, active, showLabels, child = false, external = false }: { tour?: string; href: string; label: string; icon: IconNode; hoverIcon: IconNode; active: boolean; showLabels: boolean; child?: boolean; external?: boolean }) { return <Link data-tour={tour} href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} title={label} className={`flex h-10 items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-sm font-medium transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${child ? 'text-xs' : ''} ${active ? child ? 'bg-[#f0f0f0] text-text' : 'bg-primary text-white' : 'text-text-muted hover:bg-bg hover:text-text'}`}><MorphIcon icon={icon} hoverIcon={hoverIcon} className={child ? 'h-4 w-4' : 'h-[18px] w-[18px]'} /><span className={`truncate ${showLabels ? '' : 'md:hidden'}`}>{label}</span></Link> }

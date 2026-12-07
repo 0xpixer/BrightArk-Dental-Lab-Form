@@ -16,7 +16,7 @@ export function InstallAppButton({ showLabels }: { showLabels: boolean }) {
   }
 
   return <>
-    <button type="button" onClick={() => void onClick()} title="Install App" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`}>
+    <button type="button" data-tour="install" onClick={() => void onClick()} title="Install App" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`}>
       <MorphIcon icon={Download} hoverIcon={MonitorDown} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>Install App</span>
     </button>
     {guideOpen && platform && <InstallAppGuide platform={platform} installed={installed} onClose={() => setGuideOpen(false)} />}
