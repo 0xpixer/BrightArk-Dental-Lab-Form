@@ -1,5 +1,5 @@
 import { IDESIGN_CLOSED_PROGRESS as CLOSED_PROGRESS_LIST, IDESIGN_CATEGORIES, IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
-import { displayFinanceTotal, isFinanceOverdue } from '@/lib/finance/calc'
+import { displayFinanceTotal, financeReceipts, type FinanceInstallment, isFinanceOverdue } from '@/lib/finance/calc'
 import { isOrderStatusOverdue, isTerminalOrderStatus } from '@/lib/orderStatus'
 import { buildMonthlyTrend, type CurrencyAmount } from './partner'
 import { defaultPeriod, inPeriod, periodTarget, previousPeriod, type OverviewPeriod } from './period'
@@ -185,6 +185,8 @@ export interface AdminFinanceInput {
   currency: string | null
   /** Needed for period-based totals. */
   paymentDate?: string | null
+  /** Installments: each Paid one counts on its own payment date (see financeReceipts). */
+  payments?: FinanceInstallment[]
 }
 
 function sumByCurrency(rows: AdminFinanceInput[]): CurrencyAmount[] {
@@ -198,21 +200,32 @@ function sumByCurrency(rows: AdminFinanceInput[]): CurrencyAmount[] {
   return [...totals.entries()].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((left, right) => right.amount - left.amount)
 }
 
+function sumReceipts(receipts: Array<{ amount: number | null; currency: string | null }>): CurrencyAmount[] {
+  const totals = new Map<string, number>()
+  for (const receipt of receipts) {
+    if (receipt.amount === null) continue
+    const key = receipt.currency || '—'
+    totals.set(key, (totals.get(key) ?? 0) + receipt.amount)
+  }
+  return [...totals.entries()].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((left, right) => right.amount - left.amount)
+}
+
 /**
  * Invoiced = Unpaid + Paid rows; Free and not-yet-invoiced rows are left out of money totals.
- * With a period, as on the Finance page: Invoiced and Unpaid by invoice date, Paid by payment date.
+ * With a period, as on the Finance page: Invoiced and Unpaid by invoice date, Paid by payment date
+ * (each installment on its own date).
  * Overdue and Not invoiced are always counts right now.
  */
 export function buildAdminFinance(rows: AdminFinanceInput[], today = new Date().toISOString().slice(0, 10), period?: OverviewPeriod) {
   const allUnpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
-  const paid = rows.filter((row) => row.paymentStatus === 'Paid' && (!period || inPeriod(row.paymentDate, period)))
+  const paid = rows.flatMap(financeReceipts).filter((receipt) => !period || inPeriod(receipt.date, period))
   const unpaid = allUnpaid.filter((row) => !period || inPeriod(row.invoiceDate, period))
-  const invoicedPaid = period ? rows.filter((row) => row.paymentStatus === 'Paid' && inPeriod(row.invoiceDate, period)) : paid
+  const invoicedPaid = rows.filter((row) => row.paymentStatus === 'Paid' && (!period || inPeriod(row.invoiceDate, period)))
   const overdue = allUnpaid.filter((row) => isFinanceOverdue(row, today))
   return {
     counts: { invoiced: invoicedPaid.length + unpaid.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length, notInvoiced: rows.filter((row) => row.paymentStatus === 'Invoice not issue').length },
     invoiced: sumByCurrency([...invoicedPaid, ...unpaid]),
-    paid: sumByCurrency(paid),
+    paid: sumReceipts(paid),
     unpaid: sumByCurrency(unpaid),
     overdue: sumByCurrency(overdue),
   }
@@ -284,13 +297,13 @@ export interface AdminDeviceRowInput extends AdminFinanceInput {
  */
 export function buildDevicesOverview(rows: AdminDeviceRowInput[], period: OverviewPeriod) {
   const invoiced = rows.filter((row) => (row.paymentStatus === 'Paid' || row.paymentStatus === 'Unpaid') && inPeriod(row.invoiceDate, period))
-  const paid = rows.filter((row) => row.paymentStatus === 'Paid' && inPeriod(row.paymentDate, period))
-  const byCategory = [...new Set([...invoiced, ...paid].map((row) => row.category))].sort().map((category) => ({
+  const paid = rows.flatMap(financeReceipts).filter((receipt) => inPeriod(receipt.date, period))
+  const byCategory = [...new Set([...invoiced.map((row) => row.category), ...paid.map((receipt) => receipt.row.category)])].sort().map((category) => ({
     category,
     invoicedCount: invoiced.filter((row) => row.category === category).length,
     invoiced: sumByCurrency(invoiced.filter((row) => row.category === category)),
-    paidCount: paid.filter((row) => row.category === category).length,
-    paid: sumByCurrency(paid.filter((row) => row.category === category)),
+    paidCount: paid.filter((receipt) => receipt.row.category === category).length,
+    paid: sumReceipts(paid.filter((receipt) => receipt.row.category === category)),
   }))
   const products = new Map<string, number>()
   for (const row of invoiced) {

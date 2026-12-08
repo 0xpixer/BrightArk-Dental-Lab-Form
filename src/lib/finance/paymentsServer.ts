@@ -13,6 +13,14 @@ export async function loadFinancePayments(financeIds: number[]) {
     .orderBy(asc(sql`coalesce(${financePayments.invoiceDate}, ${financePayments.paymentDate})`), asc(financePayments.id))
 }
 
+/** Adds each record's installments (only what money-received totals need). */
+export async function withInstallments<T extends { id: number }>(rows: T[]) {
+  const payments = await loadFinancePayments(rows.map((row) => row.id))
+  const byRecord = new Map<number, Array<{ paymentStatus: string; amount: string; paymentDate: string | null }>>()
+  for (const payment of payments) byRecord.set(payment.financeId, [...(byRecord.get(payment.financeId) ?? []), { paymentStatus: payment.paymentStatus, amount: payment.amount, paymentDate: payment.paymentDate }])
+  return rows.map((row) => ({ ...row, payments: byRecord.get(row.id) ?? [] }))
+}
+
 type PaymentRow = Awaited<ReturnType<typeof loadFinancePayments>>[number]
 
 export function serializeFinancePayment(row: PaymentRow, canManage: boolean, today: string) {

@@ -3,6 +3,7 @@ import { desc, eq } from 'drizzle-orm'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
 import { financeNotCanceledCondition } from '@/lib/finance/server'
+import { withInstallments } from '@/lib/finance/paymentsServer'
 import { adminUsers, appSettings, idesignCases, idesignOrders, idesignTreatmentPlans, orders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isAdminRole, isDesignerRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
 import { financeTabForCategory } from '@/lib/finance/calc'
@@ -116,9 +117,10 @@ export async function GET(request: Request) {
       sourceCountry: idesignOrders.country,
     }).from(idesignOrders).where(financeNotCanceledCondition())
     // Same scope as the Finance page for sales: rows of their doctors or filed under their sales accounts.
-    return rows.filter((row) => !scopeSalesIds
+    // Installments are attached so Paid totals count each one on its own payment date.
+    return withInstallments(rows).then((list) => list.filter((row) => !scopeSalesIds
       || (row.doctorAccountId !== null && scopeDoctorIds!.has(row.doctorAccountId))
-      || (row.salesAccountId !== null && scopeSalesIds.has(row.salesAccountId)))
+      || (row.salesAccountId !== null && scopeSalesIds.has(row.salesAccountId))))
   }
   const scopeFinance = <T extends { doctorAccountId: number | null; salesAccountId: number | null; sourceCountry: string | null }>(rows: T[]) => rows.filter((row) =>
     (!country || resolveCountry(row.doctorAccountId, row.salesAccountId, row.sourceCountry) === country)

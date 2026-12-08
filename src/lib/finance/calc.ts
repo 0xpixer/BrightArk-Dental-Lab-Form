@@ -112,6 +112,22 @@ export function isFinanceOverdue(
 
 export interface FinanceMoney { currency: string; amount: number }
 
+/** One installment of a record, as far as money received goes. */
+export interface FinanceInstallment { paymentStatus: string; amount: string | number | null; paymentDate: string | null }
+
+type ReceiptSource = { paymentStatus: string; paymentDate?: string | null; originalPrice: string | null; discount: string | null; totalAmount: string | null; currency: string | null; payments?: FinanceInstallment[] }
+
+/**
+ * Money received, dated: a record with installments counts each Paid installment on its own payment date;
+ * a record without them counts its whole total on its payment date once Paid.
+ */
+export function financeReceipts<T extends ReceiptSource>(row: T): Array<{ row: T; date: string; amount: number | null; currency: string | null }> {
+  if (row.payments && row.payments.length > 0) {
+    return row.payments.flatMap((payment) => payment.paymentStatus === 'Paid' && payment.paymentDate ? [{ row, date: payment.paymentDate, amount: parseFinanceAmount(payment.amount), currency: row.currency }] : [])
+  }
+  return row.paymentStatus === 'Paid' && row.paymentDate ? [{ row, date: row.paymentDate, amount: displayFinanceTotal(row), currency: row.currency }] : []
+}
+
 export interface FinanceMonthSummary {
   /** YYYY-MM */
   month: string
@@ -139,14 +155,15 @@ function sumMoney(rows: { currency: string | null; amount: number | null }[]): F
  * Free and not-yet-invoiced rows owe nothing, so they are left out. Amounts are summed per currency.
  */
 export function buildFinanceMonthSummary(
-  rows: { paymentStatus: string; invoiceDate: string | null; paymentDate: string | null; dueDate: string | null; originalPrice: string | null; discount: string | null; totalAmount: string | null; currency: string | null }[],
+  rows: { paymentStatus: string; invoiceDate: string | null; paymentDate: string | null; dueDate: string | null; originalPrice: string | null; discount: string | null; totalAmount: string | null; currency: string | null; payments?: FinanceInstallment[] }[],
   month: string,
   today = new Date().toISOString().slice(0, 10),
 ): FinanceMonthSummary {
   const billed = rows.filter((row) => row.invoiceDate?.startsWith(month) && (row.paymentStatus === 'Paid' || row.paymentStatus === 'Unpaid'))
   const money = (list: typeof rows) => sumMoney(list.map((row) => ({ currency: row.currency, amount: displayFinanceTotal(row) })))
-  const paid = rows.filter((row) => row.paymentStatus === 'Paid' && row.paymentDate?.startsWith(month))
+  // Each installment counts in the month it was paid; a record without installments, in the month it was paid in full.
+  const paid = rows.flatMap(financeReceipts).filter((receipt) => receipt.date.startsWith(month))
   const unpaid = rows.filter((row) => row.paymentStatus === 'Unpaid')
   const overdue = unpaid.filter((row) => isFinanceOverdue(row, today))
-  return { month, total: money(billed), paid: money(paid), unpaid: money(unpaid), overdue: money(overdue), counts: { total: billed.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length } }
+  return { month, total: money(billed), paid: sumMoney(paid), unpaid: money(unpaid), overdue: money(overdue), counts: { total: billed.length, paid: paid.length, unpaid: unpaid.length, overdue: overdue.length } }
 }

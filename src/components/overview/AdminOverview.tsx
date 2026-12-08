@@ -360,7 +360,7 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
       </>} open={open} onToggle={onToggle}>{title}</SectionHeading>
       {open && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Invoiced" value={finance?.counts.invoiced ?? 0} hint={amounts(finance?.invoiced, 'by invoice date')} icon={ReceiptText} href={financeListHref(FINANCE, { ...scope, invoiced: true, ...invoiceRange })} loading={loading} />
-        <KpiCard label="Paid" value={finance?.counts.paid ?? 0} hint={amounts(finance?.paid, 'by payment date')} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, status: 'Paid', ...(period ? { paidFrom: period.start, paidTo: period.end } : {}) })} loading={loading} />
+        <KpiCard label="Paid" value={finance?.counts.paid ?? 0} hint={amounts(finance?.paid, 'by payment date')} icon={HandCoins} href={financeListHref(FINANCE, { ...scope, ...(period ? { paidFrom: period.start, paidTo: period.end } : { status: 'Paid' }) })} loading={loading} />
         <KpiCard label="Unpaid" value={finance?.counts.unpaid ?? 0} hint={amounts(finance?.unpaid, 'invoiced in period')} icon={Hourglass} href={financeListHref(FINANCE, { ...scope, status: 'Unpaid', ...invoiceRange })} loading={loading} />
         <KpiCard label="Overdue" value={overdue} hint={amounts(finance?.overdue, 'right now')} icon={TriangleAlert} href={financeListHref(FINANCE, { ...scope, overdue: true })} accent={overdue > 0} loading={loading} />
       </div>}
@@ -644,7 +644,7 @@ function DevicesTab({ data, loading, links }: { data: DevicesPayload | null; loa
                       <p className="text-text-muted">Invoiced · {row.invoicedCount}</p>
                       <p className="mt-0.5 truncate font-semibold tabular-nums text-text">{row.invoiced.length ? row.invoiced.map(formatMoney).join(' · ') : '—'}</p>
                     </Link>
-                    <Link href={financeListHref(FINANCE, { ...links.scope, category: row.category, tab: 'devices', status: 'Paid', ...paidRange })} className="rounded bg-bg px-2.5 py-2 hover:bg-border/60">
+                    <Link href={financeListHref(FINANCE, { ...links.scope, category: row.category, tab: 'devices', ...(period ? paidRange : { status: 'Paid' }) })} className="rounded bg-bg px-2.5 py-2 hover:bg-border/60">
                       <p className="text-text-muted">Paid · {row.paidCount}</p>
                       <p className="mt-0.5 truncate font-semibold tabular-nums text-text">{row.paid.length ? row.paid.map(formatMoney).join(' · ') : '—'}</p>
                     </Link>

@@ -17,7 +17,7 @@ import {
   serializeFinanceRow,
 } from '@/lib/finance/server'
 import { financeLockError } from '@/lib/finance/accessServer'
-import { loadFinancePayments, serializeFinancePayment } from '@/lib/finance/paymentsServer'
+import { loadFinancePayments, serializeFinancePayment, withInstallments } from '@/lib/finance/paymentsServer'
 import { parseFinanceListFilters } from '@/lib/overview/links'
 import { financeCountry, financeListConditions } from '@/lib/overview/listConditions'
 import { parsePeriod } from '@/lib/overview/period'
@@ -55,7 +55,8 @@ export async function GET(request: Request) {
   const monthStart = `${month}-01`
   const inMonth = (column: AnyColumn) => sql`(${column} >= ${monthStart}::date and ${column} < (${monthStart}::date + interval '1 month'))`
   // Invoiced this month (Due), paid this month (Paid, by payment date), or still Unpaid from any month.
-  const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate), eq(idesignOrders.paymentStatus, 'Unpaid')))
+  const paidInstallmentInMonth = sql`exists (select 1 from finance_payments fp where fp.finance_id = ${idesignOrders.id} and fp.payment_status = 'Paid' and fp.payment_date >= ${monthStart}::date and fp.payment_date < (${monthStart}::date + interval '1 month'))`
+  const monthWhere = and(...conditions, or(inMonth(idesignOrders.invoiceDate), inMonth(idesignOrders.paymentDate), eq(idesignOrders.paymentStatus, 'Unpaid'), paidInstallmentInMonth))
   // Country / Sales / Doctor options: every value among the tab's rows in the viewer's scope.
   const optionsWhere = and(...conditions)
   if (category) conditions.push(eq(idesignOrders.category, category))
@@ -91,6 +92,7 @@ export async function GET(request: Request) {
   ])
   const total = totals[0]?.count ?? 0
   const payments = await loadFinancePayments(rows.map((row) => row.id))
+  const monthRecords = await withInstallments(monthRows)
   const filterOptions = await buildFilterOptions(scopeRows, searchParams.get('country')?.trim() || '', Number(searchParams.get('salesId')) || 0)
 
   return NextResponse.json({
@@ -100,7 +102,7 @@ export async function GET(request: Request) {
     viewer: portal ? 'portal' : isSalesRole(role) ? 'sales' : 'admin',
     period,
     tab,
-    summary: buildFinanceMonthSummary(monthRows.map((row) => ({ ...row, currency: row.originalCurrency })), month, today),
+    summary: buildFinanceMonthSummary(monthRecords.map((row) => ({ ...row, currency: row.originalCurrency })), month, today),
     options: {
       categories: tabCategories,
       ...filterOptions,

@@ -60,3 +60,46 @@ test('a payment link must be a full http(s) link', () => {
   assert.equal(financePaymentSchema.safeParse({ amount: '100', paymentStatus: 'Unpaid', paymentLink: 'pay.example.com' }).success, false)
   assert.equal(financePaymentSchema.parse({ amount: '100', paymentStatus: 'Unpaid', paymentLink: 'https://pay.example.com/dp' }).paymentLink, 'https://pay.example.com/dp')
 })
+
+import { buildFinanceMonthSummary, financeReceipts } from './calc'
+import { buildAdminFinance } from '../overview/admin'
+import { parsePeriod } from '../overview/period'
+
+const priced = (paymentStatus: string, paymentDate: string | null, payments?: Array<ReturnType<typeof payment>>) => ({ paymentStatus, paymentDate, invoiceDate: '2026-11-02', dueDate: null, originalPrice: '80000000', discount: null, totalAmount: '80000000', currency: 'IDR', payments })
+
+test('each paid installment is received on its own date; a record without installments on its payment date', () => {
+  const split = priced('Unpaid', null, [payment(20_000_000, 'Paid', { paymentDate: '2026-11-10' }), payment(60_000_000, 'Unpaid', { invoiceDate: '2026-12-01' })])
+  assert.deepEqual(financeReceipts(split).map(({ date, amount }) => ({ date, amount })), [{ date: '2026-11-10', amount: 20_000_000 }])
+  assert.deepEqual(financeReceipts(priced('Paid', '2026-12-03')).map(({ date, amount }) => ({ date, amount })), [{ date: '2026-12-03', amount: 80_000_000 }])
+  assert.equal(financeReceipts(priced('Unpaid', null)).length, 0)
+})
+
+test('Paid this month counts the installments paid in the month', () => {
+  const rows = [
+    priced('Paid', '2026-12-20', [payment(20_000_000, 'Paid', { paymentDate: '2026-11-10' }), payment(60_000_000, 'Paid', { paymentDate: '2026-12-20' })]),
+    priced('Paid', '2026-12-05'),
+  ]
+  const november = buildFinanceMonthSummary(rows, '2026-11', '2026-11-30')
+  assert.deepEqual(november.paid, [{ currency: 'IDR', amount: 20_000_000 }])
+  assert.equal(november.counts.paid, 1)
+  const december = buildFinanceMonthSummary(rows, '2026-12', '2026-12-31')
+  assert.deepEqual(december.paid, [{ currency: 'IDR', amount: 140_000_000 }])
+  assert.equal(december.counts.paid, 2)
+})
+
+test('the overview Paid tile counts installments by their own dates too', () => {
+  const rows = [priced('Unpaid', null, [payment(20_000_000, 'Paid', { paymentDate: '2026-11-10' }), payment(60_000_000, 'Unpaid', { invoiceDate: '2026-11-20' })])]
+  const finance = buildAdminFinance(rows, '2026-11-30', parsePeriod('month:2026-11', new Date('2026-11-30T00:00:00Z')))
+  assert.deepEqual(finance.paid, [{ currency: 'IDR', amount: 20_000_000 }])
+  assert.equal(finance.counts.paid, 1)
+})
+
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { financeListConditions } from '../overview/listConditions'
+
+test('the Paid date filter checks installments first, then the record', () => {
+  const query = new PgDialect().sqlToQuery(financeListConditions({ paidFrom: '2026-12-01', paidTo: '2026-12-31' })[0])
+  const text = query.sql.replace(/\s+/g, ' ')
+  assert.match(text, /case when exists \(select 1 from finance_payments fp where fp\.finance_id = "idesign_orders"\."id"\) then exists \(.*fp\.payment_status = 'Paid' and true and fp\.payment_date >= \$1::date and fp\.payment_date <= \$2::date\) else "idesign_orders"\."payment_status" = 'Paid' and true and "idesign_orders"\."payment_date" >= \$3::date and "idesign_orders"\."payment_date" <= \$4::date end/)
+  assert.deepEqual(query.params, ['2026-12-01', '2026-12-31', '2026-12-01', '2026-12-31'])
+})

@@ -245,7 +245,8 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const monthRange = summary ? monthBounds(summary.month) : null
   const monthCardFilters = (card: MonthCardKey): { status: string; overdue: boolean; filters: FinanceListFilters } => {
     const range = monthRange ?? { from: '', to: '' }
-    if (card === 'paid') return { status: 'Paid', overdue: false, filters: { paidFrom: range.from, paidTo: range.to } }
+    // No status: a record with an installment paid this month counts even while the rest is Unpaid.
+    if (card === 'paid') return { status: '', overdue: false, filters: { paidFrom: range.from, paidTo: range.to } }
     if (card === 'unpaid') return { status: 'Unpaid', overdue: false, filters: {} }
     if (card === 'overdue') return { status: '', overdue: true, filters: {} }
     return { status: '', overdue: false, filters: { invoiced: true, invoiceFrom: range.from, invoiceTo: range.to } }
@@ -625,7 +626,7 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
       const body = <>
         <span className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted"><span className={`h-2 w-2 shrink-0 rounded-full ${card.accent}`} /><span className="truncate">{card.label}</span></span>
-          <span className="shrink-0 whitespace-nowrap text-xs text-text-muted">{card.count} invoice{card.count === 1 ? '' : 's'}</span>
+          <span className="shrink-0 whitespace-nowrap text-xs text-text-muted">{card.count} {card.key === 'paid' ? 'payment' : 'invoice'}{card.count === 1 ? '' : 's'}</span>
         </span>
         <span className="mt-2 block text-2xl font-semibold tabular-nums text-text">{card.amounts.length ? formatMonthMoney(card.amounts[0]) : '0'}</span>
         <span className="mt-1 block min-h-4 text-xs tabular-nums text-text-muted">{card.amounts.length > 1 ? card.amounts.slice(1).map(formatMonthMoney).join(' · ') : card.key === 'unpaid' || card.key === 'overdue' ? card.basis : `${monthName} · ${card.basis}`}</span>

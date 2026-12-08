@@ -51,8 +51,13 @@ export function financeListConditions(filters: FinanceListFilters): SQL[] {
   if (filters.invoiced) conditions.push(inArray(idesignOrders.paymentStatus, ['Paid', 'Unpaid']))
   if (filters.invoiceFrom) conditions.push(sql`${idesignOrders.invoiceDate} >= ${filters.invoiceFrom}::date`)
   if (filters.invoiceTo) conditions.push(sql`${idesignOrders.invoiceDate} <= ${filters.invoiceTo}::date`)
-  if (filters.paidFrom) conditions.push(sql`${idesignOrders.paymentDate} >= ${filters.paidFrom}::date`)
-  if (filters.paidTo) conditions.push(sql`${idesignOrders.paymentDate} <= ${filters.paidTo}::date`)
+  if (filters.paidFrom || filters.paidTo) {
+    // Paid in the range: a Paid installment dated in it, or, for a record without installments, Paid on a date in it.
+    const inRange = (column: SQL) => sql.join([sql`true`, ...(filters.paidFrom ? [sql`${column} >= ${filters.paidFrom}::date`] : []), ...(filters.paidTo ? [sql`${column} <= ${filters.paidTo}::date`] : [])], sql` and `)
+    conditions.push(sql`(case when exists (select 1 from finance_payments fp where fp.finance_id = ${idesignOrders.id})
+      then exists (select 1 from finance_payments fp where fp.finance_id = ${idesignOrders.id} and fp.payment_status = 'Paid' and ${inRange(sql`fp.payment_date`)})
+      else ${idesignOrders.paymentStatus} = 'Paid' and ${inRange(sql`${idesignOrders.paymentDate}`)} end)`)
+  }
   if (filters.doctorId) conditions.push(eq(idesignOrders.doctorAccountId, Number(filters.doctorId)))
   if (filters.salesId) conditions.push(eq(idesignOrders.salesAccountId, Number(filters.salesId)))
   if (filters.country) conditions.push(sql`${financeCountry} = ${filters.country}`)
