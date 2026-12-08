@@ -344,6 +344,13 @@
       "when": 1796173911195,
       "tag": "0048_aligner_production_note",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796173912195,
+      "tag": "0049_finance_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import { categoryLabel } from '@/lib/idesign/orders'
 import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
 import { computeFinanceTotal, FINANCE_CURRENCIES, FINANCE_PAYMENT_STATUSES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
 import HScroll from '@/components/ui/HScroll'
+import { type FinancePayment, PaymentsPanel, PaymentsToggle } from './FinancePayments'
 import { describeListFilters, financeListHref, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
 import { parsePeriod, periodOptions } from '@/lib/overview/period'
 import { FilterSelect, PeriodRange, PeriodSelect } from '@/components/overview/OverviewFilters'
@@ -37,6 +38,8 @@ interface FinanceRow {
   dentalOrderId: number | null
   doctorAccountId: number | null
   doctorName: string
+  /** Installments (down payment, then balances); shown in a drop-down under Total Amount. */
+  payments: FinancePayment[]
 }
 
 interface DoctorOption { id: number; name: string; clinicName: string | null }
@@ -182,6 +185,9 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
+  // Rows whose payments drop-down is open.
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const toggleExpanded = (id: number) => setExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   const load = useCallback(async () => {
     if (!ready) return
@@ -416,7 +422,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
             ? <p className="px-4 py-12 text-center text-sm text-text-muted">Loading finance records...</p>
             : rows.length === 0
               ? <p className="px-4 py-12 text-center text-sm text-text-muted">No matching records</p>
-              : rows.map((row) => <FinanceCard key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} onEdit={() => startEdit(row)} />)}
+              : rows.map((row) => <FinanceCard key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} onEdit={() => startEdit(row)} paymentsOpen={expanded.has(row.id)} onTogglePayments={() => toggleExpanded(row.id)} onPaymentsChanged={load} />)}
         </div>}
         {/* relative: keeps the table's sr-only labels inside this scroller, or they widen the page and scroll it sideways. */}
         <HScroll className={`relative ${editingId === null ? 'hidden md:block' : ''}`}>
@@ -442,8 +448,8 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                 : displayRows.length === 0
                   ? <tr><td colSpan={columnCount} className="px-4 py-12 text-center text-sm text-text-muted">No matching records</td></tr>
                   : displayRows.map((row) => editingId === row.id && draft
-                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onDelete={deleteRecord} onUpload={uploadInvoice} />
-                    : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} />)}
+                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} lockedByPayments={row.payments.length > 0} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onDelete={deleteRecord} onUpload={uploadInvoice} />
+                    : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} columnCount={columnCount} paymentsOpen={expanded.has(row.id)} onTogglePayments={() => toggleExpanded(row.id)} onPaymentsChanged={load} />)}
             </tbody>
           </table>
         </HScroll>
@@ -460,15 +466,19 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   )
 }
 
-function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit }: { row: FinanceRow; area: Area; doctorColumn: boolean; canManage: boolean; editDisabled: boolean; onEdit: () => void }) {
+interface PaymentsProps { paymentsOpen: boolean; onTogglePayments: () => void; onPaymentsChanged: () => Promise<void> | void }
+
+function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit, columnCount, paymentsOpen, onTogglePayments, onPaymentsChanged }: { row: FinanceRow; area: Area; doctorColumn: boolean; canManage: boolean; editDisabled: boolean; onEdit: () => void; columnCount: number } & PaymentsProps) {
+  const unlockToken = useContext(FinanceUnlockContext)
   return (
-    <tr className="border-b border-border align-top last:border-0 hover:bg-bg/60">
+    <>
+    <tr className={`group border-b align-top hover:bg-bg/60 ${paymentsOpen ? 'border-transparent bg-bg/40' : 'border-border last:border-0'}`}>
       <td className="px-3 py-3"><PatientCell row={row} area={area} showDoctor={doctorColumn} /></td>
       <td className="px-3 py-3 text-sm text-text">{categoryLabel(row.category)}</td>
       <td className="max-w-56 px-3 py-3"><p className="truncate text-sm text-text" title={row.purchasedProducts ?? ''}>{row.purchasedProducts || <Muted>—</Muted>}</p></td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm text-text">{formatMoney(parseFinanceAmount(row.originalPrice), row.currency)}</td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm text-text">{row.discount || <Muted>0%</Muted>}</td>
-      <td className="whitespace-nowrap px-3 py-3 text-right text-sm font-semibold text-text">{formatMoney(row.totalAmount, row.currency)}</td>
+      <td className="whitespace-nowrap px-3 py-3 text-right text-sm font-semibold text-text">{formatMoney(row.totalAmount, row.currency)}<div><PaymentsToggle total={row.totalAmount} currency={row.currency} payments={row.payments} open={paymentsOpen} canManage={canManage} onToggle={onTogglePayments} revealOnHover /></div></td>
       <td className="px-3 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{statusLabel(row.paymentStatus)}</span>{row.paymentDate && <p className="mt-1 text-xs text-text-muted">Paid {formatDate(row.paymentDate)}</p>}</td>
       <td className="px-3 py-3">{row.overdue
         ? <><span className="inline-flex whitespace-nowrap rounded-full border border-red-200 bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Overdue</span><p className="mt-1 text-xs text-text-muted">Due {formatDate(row.effectiveDueDate)}</p></>
@@ -485,10 +495,13 @@ function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit }: {
         : <Muted>—</Muted>}</td>
       {canManage && <td className="px-3 py-3 text-right"><button type="button" onClick={onEdit} disabled={editDisabled} className={`${IDESIGN_VIEW_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-35`}><MorphIcon icon={Pencil} hoverIcon={PencilLine} className="h-3 w-3" />Edit</button></td>}
     </tr>
+    {paymentsOpen && <tr className="border-b border-border bg-bg/40 last:border-0"><td colSpan={columnCount} className="px-3 pb-3 pt-0">{/* sticky: stays in view while the wide table scrolls sideways. */}<div className="sticky left-3 max-w-4xl"><PaymentsPanel financeId={row.id} total={row.totalAmount} currency={row.currency} payments={row.payments} canManage={canManage} unlockToken={unlockToken} onChanged={onPaymentsChanged} /></div></td></tr>}
+    </>
   )
 }
 
-function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: FinanceRow; area: Area; doctorColumn: boolean; canManage: boolean; onEdit: () => void }) {
+function FinanceCard({ row, area, doctorColumn, canManage, onEdit, paymentsOpen, onTogglePayments, onPaymentsChanged }: { row: FinanceRow; area: Area; doctorColumn: boolean; canManage: boolean; onEdit: () => void } & PaymentsProps) {
+  const unlockToken = useContext(FinanceUnlockContext)
   return (
     <article className="space-y-3 px-4 py-4">
       <div className="flex items-start justify-between gap-3">
@@ -496,8 +509,9 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: Fina
           <p className="truncate text-sm font-semibold text-text">{row.patientName}</p>
           <p className="mt-0.5 truncate text-xs text-text-muted"><OrderLink row={row} area={area} />{row.category ? ` · ${categoryLabel(row.category)}` : ''}</p>
         </div>
-        <p className="shrink-0 text-right text-base font-semibold text-text">{formatMoney(row.totalAmount, row.currency)}</p>
+        <div className="shrink-0 text-right"><p className="text-base font-semibold text-text">{formatMoney(row.totalAmount, row.currency)}</p><PaymentsToggle total={row.totalAmount} currency={row.currency} payments={row.payments} open={paymentsOpen} canManage={canManage} onToggle={onTogglePayments} /></div>
       </div>
+      {paymentsOpen && <PaymentsPanel financeId={row.id} total={row.totalAmount} currency={row.currency} payments={row.payments} canManage={canManage} unlockToken={unlockToken} onChanged={onPaymentsChanged} />}
       {row.purchasedProducts && <p className="line-clamp-2 text-sm text-text">{row.purchasedProducts}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[row.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{statusLabel(row.paymentStatus)}</span>
@@ -520,10 +534,12 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit }: { row: Fina
   )
 }
 
-function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, onCancel, onDelete, onUpload }: {
+function EditRow({ draft, setDraft, isNew, lockedByPayments, options, saving, uploading, onSave, onCancel, onDelete, onUpload }: {
   draft: Draft
   setDraft: (updater: (current: Draft | null) => Draft | null) => void
   isNew: boolean
+  /** With payments, the status, paid-on and due dates follow them and can't be set here. */
+  lockedByPayments: boolean
   options: { categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[] }
   saving: boolean
   uploading: boolean
@@ -551,8 +567,12 @@ function EditRow({ draft, setDraft, isNew, options, saving, uploading, onSave, o
       <td className="px-3 py-3"><div className="flex min-w-36 gap-1"><select aria-label="Currency" value={draft.originalCurrency} onChange={set('originalCurrency')} className={`${INPUT_CLASS} w-16 shrink-0`}><option value="">—</option>{FINANCE_CURRENCIES.map((option) => <option key={option} value={option}>{option}</option>)}</select><input aria-label="Original price" inputMode="decimal" value={draft.originalPrice} onChange={set('originalPrice')} className={`${INPUT_CLASS} text-right`} placeholder="0" /></div></td>
       <td className="px-3 py-3"><div className="relative min-w-20"><input aria-label="Discount percent" inputMode="decimal" value={draft.discount} onChange={set('discount')} className={`${INPUT_CLASS} pr-6 text-right`} placeholder="0" /><span className="pointer-events-none absolute right-2 top-2 text-xs text-text-muted">%</span></div></td>
       <td className="whitespace-nowrap px-3 py-3 text-right"><p className="pt-1.5 text-sm font-semibold text-text">{formatMoney(total, draft.originalCurrency || null)}</p><p className="mt-0.5 text-[10px] text-text-muted">Auto: price × (1 − discount)</p></td>
-      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><select aria-label="Payment status" value={draft.paymentStatus} onChange={set('paymentStatus')} className={INPUT_CLASS}>{withCurrent(options.paymentStatuses, draft.paymentStatus).map((option) => <option key={option} value={option}>{statusLabel(option)}</option>)}</select><DateField label="Paid on" value={draft.paymentDate} onChange={set('paymentDate')} /></div></td>
-      <td className="px-3 py-3"><div className="min-w-36 space-y-1"><DateField label="Due date" value={draft.dueDate} onChange={set('dueDate')} /><p className="text-[10px] text-text-muted">{draft.dueDate ? 'Custom due date' : autoDue ? `Blank = ${formatDate(autoDue)}` : 'Blank = 5th of next month'}</p></div></td>
+      <td className="px-3 py-3">{lockedByPayments
+        ? <div className="min-w-36 space-y-1"><span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[draft.paymentStatus] ?? 'border-border bg-bg text-text-muted'}`}>{statusLabel(draft.paymentStatus)}</span><p className="text-[10px] text-text-muted">Follows its payments</p></div>
+        : <div className="min-w-36 space-y-1"><select aria-label="Payment status" value={draft.paymentStatus} onChange={set('paymentStatus')} className={INPUT_CLASS}>{withCurrent(options.paymentStatuses, draft.paymentStatus).map((option) => <option key={option} value={option}>{statusLabel(option)}</option>)}</select><DateField label="Paid on" value={draft.paymentDate} onChange={set('paymentDate')} /></div>}</td>
+      <td className="px-3 py-3">{lockedByPayments
+        ? <p className="min-w-36 pt-1.5 text-[10px] text-text-muted">{draft.dueDate ? `Due ${formatDate(draft.dueDate)} · ` : ''}Follows its payments</p>
+        : <div className="min-w-36 space-y-1"><DateField label="Due date" value={draft.dueDate} onChange={set('dueDate')} /><p className="text-[10px] text-text-muted">{draft.dueDate ? 'Custom due date' : autoDue ? `Blank = ${formatDate(autoDue)}` : 'Blank = 5th of next month'}</p></div>}</td>
       <td className="px-3 py-3"><div className="min-w-44 space-y-1">
         <input aria-label="Invoice number" value={draft.invoiceNo} onChange={set('invoiceNo')} className={INPUT_CLASS} placeholder="Invoice No." />
         <DateField label="Invoice date" value={draft.invoiceDate} onChange={set('invoiceDate')} />
@@ -646,7 +666,7 @@ function newRowPlaceholder(): FinanceRow {
   return {
     id: NEW_ROW_ID, patientName: '', orderNo: null, category: 'Dental Lab', purchasedProducts: null, currency: null, originalPrice: null, discount: null, totalAmount: null,
     paymentStatus: 'Invoice not issue', invoiceNo: null, invoiceDate: null, dueDate: null, effectiveDueDate: null, paymentDate: null, overdue: false, hasInvoice: false,
-    invoiceFileName: null, invoiceFileUrl: null, paymentLink: null, caseId: null, dentalOrderId: null, doctorAccountId: null, doctorName: '',
+    invoiceFileName: null, invoiceFileUrl: null, paymentLink: null, caseId: null, dentalOrderId: null, doctorAccountId: null, doctorName: '', payments: [],
   }
 }
 

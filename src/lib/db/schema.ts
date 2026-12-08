@@ -198,6 +198,27 @@ export const idesignOrders = pgTable('idesign_orders', {
   dentalOrderIdx: uniqueIndex('idesign_orders_dental_order_idx').on(table.dentalOrderId),
 }))
 
+/** Installments of one Finance record: down payments and balances, each with its own amount, invoice and payment date. */
+export const financePayments = pgTable('finance_payments', {
+  id: serial('id').primaryKey(),
+  financeId: integer('finance_id').notNull().references(() => idesignOrders.id, { onDelete: 'cascade' }),
+  /** In the record's currency. */
+  amount: text('amount').notNull(),
+  paymentStatus: text('payment_status').notNull().default('Unpaid'),
+  invoiceNo: text('invoice_no'),
+  invoiceDate: date('invoice_date', { mode: 'string' }),
+  dueDate: date('due_date', { mode: 'string' }),
+  paymentDate: date('payment_date', { mode: 'string' }),
+  invoiceFileUrl: text('invoice_file_url'),
+  invoiceFileName: text('invoice_file_name'),
+  note: text('note'),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  financeIdx: index('finance_payments_finance_idx').on(table.financeId),
+}))
+
 export const idesignCases = pgTable('idesign_cases', {
   id: serial('id').primaryKey(),
   importedOrderId: integer('imported_order_id').references(() => idesignOrders.id, { onDelete: 'cascade' }),

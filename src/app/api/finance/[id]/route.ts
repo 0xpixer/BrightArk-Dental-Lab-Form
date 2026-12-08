@@ -6,6 +6,7 @@ import { idesignCases, idesignOrders } from '@/lib/db/schema'
 import { canManageFinance, financeRowSchema, financeRowValues, isAllowedInvoiceUrl } from '@/lib/finance/finance'
 import { getActiveDoctor } from '@/lib/finance/server'
 import { syncImportedIDesignCases } from '@/lib/idesign/importedCases'
+import { syncFinanceFromPayments } from '@/lib/finance/paymentsServer'
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const { session, error } = await requireSession()
@@ -46,6 +47,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (doctorChanged && existing.caseId) {
     await db.update(idesignCases).set({ doctorAccountId: input.doctorAccountId, updatedAt: new Date() }).where(eq(idesignCases.id, existing.caseId))
   }
+  // With payments, the status and dates follow them again (a new total can make the record paid in full).
+  await syncFinanceFromPayments(id)
   await syncImportedIDesignCases([id])
   return NextResponse.json({ success: true })
 }

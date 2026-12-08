@@ -17,6 +17,7 @@ import {
   serializeFinanceRow,
 } from '@/lib/finance/server'
 import { financeLockError } from '@/lib/finance/accessServer'
+import { loadFinancePayments, serializeFinancePayment } from '@/lib/finance/paymentsServer'
 import { parseFinanceListFilters } from '@/lib/overview/links'
 import { financeCountry, financeListConditions } from '@/lib/overview/listConditions'
 import { parsePeriod } from '@/lib/overview/period'
@@ -89,10 +90,11 @@ export async function GET(request: Request) {
     portal ? Promise.resolve([]) : db.selectDistinct({ country: financeCountry, salesId: idesignOrders.salesAccountId, doctorId: idesignOrders.doctorAccountId }).from(idesignOrders).where(optionsWhere),
   ])
   const total = totals[0]?.count ?? 0
+  const payments = await loadFinancePayments(rows.map((row) => row.id))
   const filterOptions = await buildFilterOptions(scopeRows, searchParams.get('country')?.trim() || '', Number(searchParams.get('salesId')) || 0)
 
   return NextResponse.json({
-    rows: rows.map((row) => serializeFinanceRow(row, canManage, today)),
+    rows: rows.map((row) => ({ ...serializeFinanceRow(row, canManage, today), payments: payments.filter((payment) => payment.financeId === row.id).map((payment) => serializeFinancePayment(payment, canManage, today)) })),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     canManage,
     viewer: portal ? 'portal' : isSalesRole(role) ? 'sales' : 'admin',
