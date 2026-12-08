@@ -1,7 +1,7 @@
-import { eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
+import { eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 import { idesignCases, idesignOrders, orders } from '@/lib/db/schema'
 import { IDESIGN_CLOSED_PROGRESS } from '@/lib/idesign/orders'
-import type { CaseListFilters, FinanceListFilters, LabListFilters } from './links'
+import { NO_SALES, type CaseListFilters, type FinanceListFilters, type LabListFilters } from './links'
 
 // SQL for the list filters the overview links to. Each rule mirrors the overview's in-memory maths
 // in src/app/api/admin/overview/route.ts, so a tile's number matches the list it opens.
@@ -32,7 +32,8 @@ export function caseListConditions(filters: CaseListFilters): SQL[] {
   if (filters.approvedFrom) conditions.push(sql`${caseApprovedOn} >= ${filters.approvedFrom}::date`)
   if (filters.approvedTo) conditions.push(sql`${caseApprovedOn} <= ${filters.approvedTo}::date`)
   if (filters.doctorId) conditions.push(eq(idesignCases.doctorAccountId, Number(filters.doctorId)))
-  if (filters.salesId) conditions.push(eq(idesignCases.salesAccountId, Number(filters.salesId)))
+  if (filters.salesId === NO_SALES) conditions.push(isNull(idesignCases.salesAccountId))
+  else if (filters.salesId) conditions.push(eq(idesignCases.salesAccountId, Number(filters.salesId)))
   if (filters.category) conditions.push(sql`${caseCategory} = ${filters.category}`)
   if (filters.country) conditions.push(sql`${caseCountry} = ${filters.country}`)
   return conditions
@@ -59,7 +60,8 @@ export function financeListConditions(filters: FinanceListFilters): SQL[] {
       else ${idesignOrders.paymentStatus} = 'Paid' and ${inRange(sql`${idesignOrders.paymentDate}`)} end)`)
   }
   if (filters.doctorId) conditions.push(eq(idesignOrders.doctorAccountId, Number(filters.doctorId)))
-  if (filters.salesId) conditions.push(eq(idesignOrders.salesAccountId, Number(filters.salesId)))
+  if (filters.salesId === NO_SALES) conditions.push(isNull(idesignOrders.salesAccountId))
+  else if (filters.salesId) conditions.push(eq(idesignOrders.salesAccountId, Number(filters.salesId)))
   if (filters.country) conditions.push(sql`${financeCountry} = ${filters.country}`)
   return conditions
 }
@@ -75,7 +77,8 @@ export function labListConditions(filters: Omit<LabListFilters, 'status'>): SQL[
   if (filters.createdFrom) conditions.push(sql`(${orders.createdAt} at time zone 'UTC')::date >= ${filters.createdFrom}::date`)
   if (filters.createdTo) conditions.push(sql`(${orders.createdAt} at time zone 'UTC')::date <= ${filters.createdTo}::date`)
   if (filters.doctorId) conditions.push(eq(orders.submittedBy, Number(filters.doctorId)))
-  if (filters.salesId) conditions.push(sql`${orders.submittedBy} in (select a.doctor_id from sales_doctor_assignments a where a.sales_id = ${Number(filters.salesId)})`)
+  if (filters.salesId === NO_SALES) conditions.push(sql`${orders.submittedBy} not in (select a.doctor_id from sales_doctor_assignments a)`)
+  else if (filters.salesId) conditions.push(sql`${orders.submittedBy} in (select a.doctor_id from sales_doctor_assignments a where a.sales_id = ${Number(filters.salesId)})`)
   if (filters.country) conditions.push(sql`${labCountry} = ${filters.country}`)
   return conditions
 }

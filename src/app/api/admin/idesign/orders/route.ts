@@ -6,6 +6,7 @@ import { idesignCases, idesignOrders } from '@/lib/db/schema'
 import { applyIDesignOrderLogic, createIDesignOrderSchema } from '@/lib/idesign/orders'
 import { adminUsers } from '@/lib/db/schema'
 import { importedOrderRecordsOnly, syncImportedIDesignCases } from '@/lib/idesign/importedCases'
+import { fillMissingSalesFromDoctor } from '@/lib/finance/salesFill'
 
 export async function GET(request: Request) {
   const { session, error } = await requireAdmin()
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
     .returning()
 
   await syncImportedIDesignCases([order.id])
+  await fillMissingSalesFromDoctor()
 
   return NextResponse.json({ order }, { status: 201 })
 }

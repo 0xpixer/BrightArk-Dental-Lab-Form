@@ -9,7 +9,7 @@ import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/compo
 import { computeFinanceTotal, FINANCE_CURRENCIES, FINANCE_PAYMENT_STATUSES, type FinanceMonthSummary, type FinanceMoney, financeOrderHref, financeTabCategories, FINANCE_TABS, parseFinanceAmount, parseFinanceTab, resolveFinanceDueDate, type FinanceTab } from '@/lib/finance/calc'
 import HScroll from '@/components/ui/HScroll'
 import { type FinancePayment, PaymentsPanel, PaymentsToggle } from './FinancePayments'
-import { describeListFilters, financeListHref, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
+import { describeListFilters, financeListHref, NO_SALES, parseFinanceListFilters, type FinanceListFilters } from '@/lib/overview/links'
 import { parsePeriod, periodOptions } from '@/lib/overview/period'
 import { FilterSelect, PeriodRange, PeriodSelect } from '@/components/overview/OverviewFilters'
 
@@ -37,6 +37,10 @@ interface FinanceRow {
   caseId: number | null
   dentalOrderId: number | null
   doctorAccountId: number | null
+  /** Staff only. */
+  salesAccountId: number | null
+  /** Staff only: the imported Sales name. */
+  sourceSalesName: string | null
   doctorName: string
   /** Installments (down payment, then balances); shown in a drop-down under Total Amount. */
   payments: FinancePayment[]
@@ -61,6 +65,8 @@ interface Draft {
   invoiceFileName: string
   paymentLink: string
   doctorAccountId: string
+  /** "" = the doctor's sales rep (new record) or no sales account (existing record). */
+  salesAccountId: string
 }
 
 const NEW_ROW_ID = 0
@@ -179,7 +185,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
   }
   const [canManage, setCanManage] = useState(false)
   const [summary, setSummary] = useState<FinanceMonthSummary | null>(null)
-  const [options, setOptions] = useState<{ categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[]; countries?: string[]; sales?: Array<{ id: number; name: string }>; filterDoctors?: Array<{ id: number; name: string }> }>({ categories: [], paymentStatuses: [], doctors: [] })
+  const [options, setOptions] = useState<{ categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[]; countries?: string[]; sales?: Array<{ id: number; name: string }>; filterDoctors?: Array<{ id: number; name: string }>; salesAccounts?: Array<{ id: number; name: string }>; unassignedSales?: boolean }>({ categories: [], paymentStatuses: [], doctors: [] })
   const [viewer, setViewer] = useState<'admin' | 'sales' | 'portal'>(area === 'portal' ? 'portal' : 'admin')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -280,6 +286,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
       invoiceFileName: row.invoiceFileName ?? '',
       paymentLink: row.paymentLink ?? '',
       doctorAccountId: row.doctorAccountId ? String(row.doctorAccountId) : '',
+      salesAccountId: row.salesAccountId ? String(row.salesAccountId) : '',
     })
   }
 
@@ -289,7 +296,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     setEditingId(NEW_ROW_ID)
     setDraft({
       patientName: '', orderNo: '', category: financeTabCategories(tab)[0], purchasedProducts: '', originalCurrency: '', originalPrice: '', discount: '',
-      paymentStatus: 'Invoice not issue', invoiceNo: '', invoiceDate: '', dueDate: '', paymentDate: '', invoiceFileUrl: '', invoiceFileName: '', paymentLink: '', doctorAccountId: '',
+      paymentStatus: 'Invoice not issue', invoiceNo: '', invoiceDate: '', dueDate: '', paymentDate: '', invoiceFileUrl: '', invoiceFileName: '', paymentLink: '', doctorAccountId: '', salesAccountId: '',
     })
   }
 
@@ -303,7 +310,8 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
     setSaving(true)
     setError('')
     try {
-      const body = { ...draft, originalCurrency: draft.originalCurrency || null, doctorAccountId: draft.doctorAccountId ? Number(draft.doctorAccountId) : null }
+      const isNew = editingId === NEW_ROW_ID
+      const body = { ...draft, originalCurrency: draft.originalCurrency || null, doctorAccountId: draft.doctorAccountId ? Number(draft.doctorAccountId) : null, salesAccountId: draft.salesAccountId ? Number(draft.salesAccountId) : isNew ? undefined : null }
       const response = await fetch(editingId === NEW_ROW_ID ? '/api/finance' : `/api/finance/${editingId}`, {
         method: editingId === NEW_ROW_ID ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -395,7 +403,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
           <div className={`grid gap-3 ${filterColumns}`}>
             <div className="hidden md:block"><PeriodSelect value={filters.period} period={period} options={presetPeriods} custom={showRange} allLabel="All time" onChange={(value) => updateFilter('period', value)} onCustom={setCustomPeriod} /></div>
             {scopeFilters && <FilterSelect icon={Globe} label="Country" value={filters.country} onChange={(value) => updateFilter('country', value)} allLabel="All countries" options={(options.countries ?? []).map((value) => ({ value, label: value }))} />}
-            {showSalesFilter && <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel={viewer === 'sales' ? 'My team' : 'All sales'} options={(options.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
+            {showSalesFilter && <FilterSelect icon={Users} label="Sales" value={filters.salesId} onChange={(value) => updateFilter('salesId', value)} allLabel={viewer === 'sales' ? 'My team' : 'All sales'} options={[...(viewer !== 'sales' && (options.unassignedSales || filters.salesId === NO_SALES) ? [{ value: NO_SALES, label: 'No sales' }] : []), ...(options.sales ?? []).map((item) => ({ value: String(item.id), label: item.name }))]} />}
             {scopeFilters && <FilterSelect icon={Stethoscope} label="Doctor" value={filters.doctorId} onChange={(value) => updateFilter('doctorId', value)} allLabel={viewer === 'sales' ? 'All my doctors' : 'All doctors'} options={(options.filterDoctors ?? []).map((item) => ({ value: String(item.id), label: item.name }))} />}
             <FilterSelect icon={Layers} label="Category" value={category} onChange={(value) => updateFilter('category', value)} allLabel="All categories" options={options.categories.map((value) => ({ value, label: categoryLabel(value) }))} />
           </div>
@@ -449,7 +457,7 @@ export function FinanceTable({ area, unlockToken = null, onLocked, onSettings }:
                 : displayRows.length === 0
                   ? <tr><td colSpan={columnCount} className="px-4 py-12 text-center text-sm text-text-muted">No matching records</td></tr>
                   : displayRows.map((row) => editingId === row.id && draft
-                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} lockedByPayments={row.payments.length > 0} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onDelete={deleteRecord} onUpload={uploadInvoice} />
+                    ? <EditRow key={row.id} draft={draft} setDraft={setDraft} isNew={row.id === NEW_ROW_ID} lockedByPayments={row.payments.length > 0} sourceSalesName={row.sourceSalesName} options={options} saving={saving} uploading={uploading} onSave={saveDraft} onCancel={cancelEdit} onDelete={deleteRecord} onUpload={uploadInvoice} />
                     : <ViewRow key={row.id} row={row} area={area} doctorColumn={doctorColumn} canManage={canManage} editDisabled={editingId !== null} onEdit={() => startEdit(row)} columnCount={columnCount} paymentsOpen={expanded.has(row.id)} onTogglePayments={() => toggleExpanded(row.id)} onPaymentsChanged={load} />)}
             </tbody>
           </table>
@@ -474,7 +482,7 @@ function ViewRow({ row, area, doctorColumn, canManage, editDisabled, onEdit, col
   return (
     <>
     <tr className={`group border-b align-top hover:bg-bg/60 ${paymentsOpen ? 'border-transparent bg-bg/40' : 'border-border last:border-0'}`}>
-      <td className="px-3 py-3"><PatientCell row={row} area={area} showDoctor={doctorColumn} /></td>
+      <td className="px-3 py-3"><PatientCell row={row} area={area} showDoctor={doctorColumn} flagNoSales={canManage} /></td>
       <td className="px-3 py-3 text-sm text-text">{categoryLabel(row.category)}</td>
       <td className="max-w-56 px-3 py-3"><p className="truncate text-sm text-text" title={row.purchasedProducts ?? ''}>{row.purchasedProducts || <Muted>—</Muted>}</p></td>
       <td className="whitespace-nowrap px-3 py-3 text-right text-sm text-text">{formatMoney(parseFinanceAmount(row.originalPrice), row.currency)}</td>
@@ -535,13 +543,15 @@ function FinanceCard({ row, area, doctorColumn, canManage, onEdit, paymentsOpen,
   )
 }
 
-function EditRow({ draft, setDraft, isNew, lockedByPayments, options, saving, uploading, onSave, onCancel, onDelete, onUpload }: {
+function EditRow({ draft, setDraft, isNew, lockedByPayments, sourceSalesName, options, saving, uploading, onSave, onCancel, onDelete, onUpload }: {
   draft: Draft
   setDraft: (updater: (current: Draft | null) => Draft | null) => void
   isNew: boolean
   /** With payments, the status, paid-on and due dates follow them and can't be set here. */
   lockedByPayments: boolean
-  options: { categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[] }
+  options: { categories: string[]; paymentStatuses: string[]; doctors: DoctorOption[]; salesAccounts?: Array<{ id: number; name: string }> }
+  /** The imported Sales name, shown while no sales account is set. */
+  sourceSalesName: string | null
   saving: boolean
   uploading: boolean
   onSave: () => void
@@ -561,6 +571,8 @@ function EditRow({ draft, setDraft, isNew, lockedByPayments, options, saving, up
       <td className="px-3 py-3"><div className="min-w-44 space-y-1">
         <input aria-label="Patient name" value={draft.patientName} onChange={set('patientName')} className={INPUT_CLASS} placeholder="Patient" />
         <select aria-label="Assigned doctor" value={draft.doctorAccountId} onChange={set('doctorAccountId')} className={INPUT_CLASS}><option value="">{isNew ? 'Select doctor' : 'Not linked'}</option>{options.doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}{doctor.clinicName ? ` · ${doctor.clinicName}` : ''}</option>)}</select>
+        <select aria-label="Sales" value={draft.salesAccountId} onChange={set('salesAccountId')} className={`${INPUT_CLASS} ${!isNew && !draft.salesAccountId ? 'border-primary' : ''}`}><option value="">{isNew ? "Sales: doctor's rep" : 'No sales'}</option>{(options.salesAccounts ?? []).map((account) => <option key={account.id} value={account.id}>Sales: {account.name}</option>)}</select>
+        {!isNew && !draft.salesAccountId && sourceSalesName && sourceSalesName !== '-' && <p className="text-[10px] text-text-muted">Imported sales: {sourceSalesName}</p>}
         <input aria-label="Order number" value={draft.orderNo} onChange={set('orderNo')} className={INPUT_CLASS} placeholder="Order No." />
       </div></td>
       <td className="px-3 py-3"><select aria-label="Category" value={draft.category} onChange={set('category')} className={`${INPUT_CLASS} min-w-28`}>{withCurrent(options.categories, draft.category).map((option) => <option key={option} value={option}>{categoryLabel(option)}</option>)}</select></td>
@@ -637,7 +649,7 @@ function MonthCards({ summary, loading, active, onSelect }: { summary: FinanceMo
 }
 
 /** Patient name (links to the order), then doctor and order number in small grey text. */
-function PatientCell({ row, area, showDoctor }: { row: FinanceRow; area: Area; showDoctor: boolean }) {
+function PatientCell({ row, area, showDoctor, flagNoSales = false }: { row: FinanceRow; area: Area; showDoctor: boolean; /** Admins see a "No sales" tag on records without a sales account. */ flagNoSales?: boolean }) {
   const href = financeOrderHref(row, area)
   return <div className="min-w-36">
     {href
@@ -645,6 +657,7 @@ function PatientCell({ row, area, showDoctor }: { row: FinanceRow; area: Area; s
       : <p className="text-sm font-medium text-text">{row.patientName}</p>}
     {showDoctor && row.doctorName && <p className="mt-0.5 text-xs text-text-muted">{row.doctorName}{!row.doctorAccountId && ' (unlinked)'}</p>}
     {row.orderNo && <p className="mt-0.5 text-xs text-text-muted">{row.orderNo}</p>}
+    {flagNoSales && !row.salesAccountId && <p className="mt-1"><span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800" title={row.sourceSalesName && row.sourceSalesName !== '-' ? `Imported sales: ${row.sourceSalesName}` : 'No sales account'}>No sales</span></p>}
   </div>
 }
 
@@ -667,7 +680,7 @@ function newRowPlaceholder(): FinanceRow {
   return {
     id: NEW_ROW_ID, patientName: '', orderNo: null, category: 'Dental Lab', purchasedProducts: null, currency: null, originalPrice: null, discount: null, totalAmount: null,
     paymentStatus: 'Invoice not issue', invoiceNo: null, invoiceDate: null, dueDate: null, effectiveDueDate: null, paymentDate: null, overdue: false, hasInvoice: false,
-    invoiceFileName: null, invoiceFileUrl: null, paymentLink: null, caseId: null, dentalOrderId: null, doctorAccountId: null, doctorName: '', payments: [],
+    invoiceFileName: null, invoiceFileUrl: null, paymentLink: null, caseId: null, dentalOrderId: null, doctorAccountId: null, salesAccountId: null, sourceSalesName: null, doctorName: '', payments: [],
   }
 }
 

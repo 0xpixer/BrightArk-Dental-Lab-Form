@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db/client'
 import { idesignOrders } from '@/lib/db/schema'
 import { importedOrderRecordsOnly } from '@/lib/idesign/importedCases'
 import { syncImportedIDesignCases } from '@/lib/idesign/importedCases'
+import { fillMissingSalesFromDoctor } from '@/lib/finance/salesFill'
 import {
   buildIDesignImportPreview,
   importValuesForChange,
@@ -77,6 +78,8 @@ export async function POST(request: Request) {
     const results = await db.batch(mutations as [BatchItem<'pg'>, ...BatchItem<'pg'>[]]) as Array<Array<{ id: number }>>
     appliedIds = results.flatMap((result) => result.map((row) => row.id))
     await syncImportedIDesignCases(appliedIds)
+    // Rows for doctors without an account take the sales account of the same doctor's other rows.
+    await fillMissingSalesFromDoctor()
   }
 
   return NextResponse.json({

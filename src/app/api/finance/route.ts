@@ -12,13 +12,15 @@ import {
   financeOverdueCondition,
   getActiveDoctor,
   getActiveDoctors,
+  getActiveSalesAccount,
+  getActiveSalesAccounts,
   getDoctorSalesAccount,
   getFinanceScope,
   serializeFinanceRow,
 } from '@/lib/finance/server'
 import { financeLockError } from '@/lib/finance/accessServer'
 import { loadFinancePayments, serializeFinancePayment, withInstallments } from '@/lib/finance/paymentsServer'
-import { parseFinanceListFilters } from '@/lib/overview/links'
+import { NO_SALES, parseFinanceListFilters } from '@/lib/overview/links'
 import { financeCountry, financeListConditions } from '@/lib/overview/listConditions'
 import { parsePeriod } from '@/lib/overview/period'
 
@@ -83,17 +85,19 @@ export async function GET(request: Request) {
 
   const db = getDb()
   const portal = isPortalRole(role)
-  const [rows, totals, doctors, monthRows, scopeRows] = await Promise.all([
+  const [rows, totals, doctors, monthRows, scopeRows, salesAccounts] = await Promise.all([
     financeBaseQuery().where(where).orderBy(desc(idesignOrders.sourceCreatedOn), desc(idesignOrders.id)).limit(limit).offset((page - 1) * limit),
     db.select({ count: count() }).from(idesignOrders).leftJoin(idesignCases, eq(idesignCases.importedOrderId, idesignOrders.id)).where(where),
     canManage ? getActiveDoctors() : Promise.resolve([]),
     financeBaseQuery().where(monthWhere),
     portal ? Promise.resolve([]) : db.selectDistinct({ country: financeCountry, salesId: idesignOrders.salesAccountId, doctorId: idesignOrders.doctorAccountId }).from(idesignOrders).where(optionsWhere),
+    canManage ? getActiveSalesAccounts() : Promise.resolve([]),
   ])
   const total = totals[0]?.count ?? 0
   const payments = await loadFinancePayments(rows.map((row) => row.id))
   const monthRecords = await withInstallments(monthRows)
-  const filterOptions = await buildFilterOptions(scopeRows, searchParams.get('country')?.trim() || '', Number(searchParams.get('salesId')) || 0)
+  const salesParam = searchParams.get('salesId')?.trim() || ''
+  const filterOptions = await buildFilterOptions(scopeRows, searchParams.get('country')?.trim() || '', salesParam === NO_SALES ? NO_SALES : Number(salesParam) || 0)
 
   return NextResponse.json({
     rows: rows.map((row) => ({ ...serializeFinanceRow(row, canManage, today), payments: payments.filter((payment) => payment.financeId === row.id).map((payment) => serializeFinancePayment(payment, canManage, today)) })),
@@ -108,12 +112,13 @@ export async function GET(request: Request) {
       ...filterOptions,
       paymentStatuses: FINANCE_PAYMENT_STATUSES,
       doctors: doctors.map((doctor) => ({ id: doctor.id, name: doctor.fullName || doctor.username, clinicName: doctor.clinicName })),
+      salesAccounts: salesAccounts.map((account) => ({ id: account.id, name: account.fullName || account.username })),
     },
   })
 }
 
 /** Country, Sales and Doctor choices; Sales narrow to the chosen country, Doctors to the country and sales rep (as on the Overview). */
-async function buildFilterOptions(rows: Array<{ country: string | null; salesId: number | null; doctorId: number | null }>, country: string, salesId: number) {
+async function buildFilterOptions(rows: Array<{ country: string | null; salesId: number | null; doctorId: number | null }>, country: string, salesId: number | typeof NO_SALES) {
   const ids = [...new Set(rows.flatMap((row) => [row.salesId, row.doctorId]).filter((id): id is number => Boolean(id)))]
   const names = new Map((ids.length ? await getDb().select({ id: adminUsers.id, fullName: adminUsers.fullName, username: adminUsers.username }).from(adminUsers).where(inArray(adminUsers.id, ids)) : []).map((user) => [user.id, user.fullName || user.username]))
   const named = (list: Array<number | null>) => [...new Set(list)].filter((id): id is number => Boolean(id && names.has(id))).map((id) => ({ id, name: names.get(id)! })).sort((left, right) => left.name.localeCompare(right.name))
@@ -122,7 +127,9 @@ async function buildFilterOptions(rows: Array<{ country: string | null; salesId:
     // "-" is the placeholder for an unknown country.
     countries: [...new Set(rows.map((row) => row.country).filter((value): value is string => Boolean(value) && value !== '-'))].sort(),
     sales: named(inCountry.map((row) => row.salesId)),
-    filterDoctors: named(inCountry.filter((row) => !salesId || row.salesId === salesId).map((row) => row.doctorId)),
+    filterDoctors: named(inCountry.filter((row) => !salesId || (salesId === NO_SALES ? row.salesId === null : row.salesId === salesId)).map((row) => row.doctorId)),
+    /** Records in scope without a sales account (shown as "No sales" for admins). */
+    unassignedSales: inCountry.some((row) => row.salesId === null),
   }
 }
 
@@ -139,7 +146,9 @@ export async function POST(request: Request) {
 
   const doctor = await getActiveDoctor(input.doctorAccountId)
   if (!doctor) return NextResponse.json({ error: 'Choose an active doctor account' }, { status: 400 })
-  const sales = await getDoctorSalesAccount(doctor.id)
+  // The chosen Sales account, else the doctor's sales rep.
+  const sales = input.salesAccountId ? await getActiveSalesAccount(input.salesAccountId) : input.salesAccountId === null ? null : await getDoctorSalesAccount(doctor.id)
+  if (input.salesAccountId && !sales) return NextResponse.json({ error: 'Choose an active sales account' }, { status: 400 })
   const userId = Number(session!.user.id)
   const today = new Date().toISOString().slice(0, 10)
 

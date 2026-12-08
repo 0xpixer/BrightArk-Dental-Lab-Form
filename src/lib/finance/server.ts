@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, idesignCases, idesignOrders, salesDoctorAssignments } from '@/lib/db/schema'
-import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
+import { isPortalRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
 import { getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import {
@@ -66,6 +66,8 @@ export const financeSelection = {
   invoiceFileName: idesignOrders.invoiceFileName,
   paymentLink: idesignOrders.paymentLink,
   doctorAccountId: idesignOrders.doctorAccountId,
+  salesAccountId: idesignOrders.salesAccountId,
+  sourceSalesName: idesignOrders.salespersonName,
   sourceDoctorName: idesignOrders.doctorName,
   doctorFullName: adminUsers.fullName,
   doctorUsername: adminUsers.username,
@@ -108,6 +110,9 @@ export function serializeFinanceRow(row: FinanceSelectRow, canManage: boolean, t
     caseId: row.linkedCaseId,
     dentalOrderId: row.dentalOrderId,
     doctorAccountId: row.doctorAccountId,
+    // Staff only: the sales account (and the imported Sales name, shown while no account is set).
+    salesAccountId: canManage ? row.salesAccountId : null,
+    sourceSalesName: canManage ? row.sourceSalesName : null,
     doctorName: row.doctorFullName || row.doctorUsername || row.sourceDoctorName,
   }
 }
@@ -132,6 +137,24 @@ export async function getActiveDoctor(id: number) {
 }
 
 /** The first Sales account assigned to a doctor, used to attribute new Dental Lab rows. */
+/** Active sales accounts, for the Finance record's Sales picker. */
+export async function getActiveSalesAccounts() {
+  return getDb()
+    .select({ id: adminUsers.id, fullName: adminUsers.fullName, username: adminUsers.username })
+    .from(adminUsers)
+    .where(and(inArray(adminUsers.role, [...SALES_ROLES]), eq(adminUsers.isActive, true)))
+    .orderBy(asc(adminUsers.fullName), asc(adminUsers.username))
+}
+
+export async function getActiveSalesAccount(id: number) {
+  const [sales] = await getDb()
+    .select({ id: adminUsers.id, fullName: adminUsers.fullName, username: adminUsers.username })
+    .from(adminUsers)
+    .where(and(eq(adminUsers.id, id), inArray(adminUsers.role, [...SALES_ROLES]), eq(adminUsers.isActive, true)))
+    .limit(1)
+  return sales ?? null
+}
+
 export async function getDoctorSalesAccount(doctorId: number) {
   const [sales] = await getDb()
     .select({ id: adminUsers.id, fullName: adminUsers.fullName, username: adminUsers.username })

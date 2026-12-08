@@ -4,7 +4,7 @@ import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
 import { idesignCases, idesignOrders } from '@/lib/db/schema'
 import { canManageFinance, financeRowSchema, financeRowValues, isAllowedInvoiceUrl } from '@/lib/finance/finance'
-import { getActiveDoctor } from '@/lib/finance/server'
+import { getActiveDoctor, getActiveSalesAccount } from '@/lib/finance/server'
 import { syncImportedIDesignCases } from '@/lib/idesign/importedCases'
 import { syncFinanceFromPayments } from '@/lib/finance/paymentsServer'
 
@@ -21,7 +21,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   const input = parsed.data
 
   const db = getDb()
-  const [existing] = await db.select({ id: idesignOrders.id, doctorAccountId: idesignOrders.doctorAccountId, invoiceFileUrl: idesignOrders.invoiceFileUrl, caseId: idesignOrders.caseId })
+  const [existing] = await db.select({ id: idesignOrders.id, doctorAccountId: idesignOrders.doctorAccountId, salesAccountId: idesignOrders.salesAccountId, invoiceFileUrl: idesignOrders.invoiceFileUrl, caseId: idesignOrders.caseId })
     .from(idesignOrders).where(eq(idesignOrders.id, id)).limit(1)
   if (!existing) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
 
@@ -34,18 +34,29 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: 'Choose an active doctor account' }, { status: 400 })
   }
 
+  // Sales: undefined keeps the current account.
+  const salesChanged = input.salesAccountId !== undefined && input.salesAccountId !== existing.salesAccountId
+  if (salesChanged && input.salesAccountId && !(await getActiveSalesAccount(input.salesAccountId))) {
+    return NextResponse.json({ error: 'Choose an active sales account' }, { status: 400 })
+  }
+
   const userId = Number(session!.user.id)
   await db.update(idesignOrders).set({
     ...financeRowValues(input),
     // The imported Doctor name is kept as source data so re-imports still match; the account link is what scopes access.
     doctorAccountId: input.doctorAccountId,
-    ...(doctorChanged ? { assignmentUpdatedBy: userId, assignmentUpdatedAt: new Date() } : {}),
+    ...(salesChanged ? { salesAccountId: input.salesAccountId ?? null } : {}),
+    ...(doctorChanged || salesChanged ? { assignmentUpdatedBy: userId, assignmentUpdatedAt: new Date() } : {}),
     updatedAt: new Date(),
   }).where(eq(idesignOrders.id, id))
 
-  // A case's Finance row and the case itself stay assigned to the same doctor.
-  if (doctorChanged && existing.caseId) {
-    await db.update(idesignCases).set({ doctorAccountId: input.doctorAccountId, updatedAt: new Date() }).where(eq(idesignCases.id, existing.caseId))
+  // A case's Finance row and the case itself stay assigned to the same doctor and sales account.
+  if ((doctorChanged || salesChanged) && existing.caseId) {
+    await db.update(idesignCases).set({
+      ...(doctorChanged ? { doctorAccountId: input.doctorAccountId } : {}),
+      ...(salesChanged ? { salesAccountId: input.salesAccountId ?? null } : {}),
+      updatedAt: new Date(),
+    }).where(eq(idesignCases.id, existing.caseId))
   }
   // With payments, the status and dates follow them again (a new total can make the record paid in full).
   await syncFinanceFromPayments(id)

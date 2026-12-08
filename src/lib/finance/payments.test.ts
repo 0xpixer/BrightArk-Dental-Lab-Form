@@ -103,3 +103,21 @@ test('the Paid date filter checks installments first, then the record', () => {
   assert.match(text, /case when exists \(select 1 from finance_payments fp where fp\.finance_id = "idesign_orders"\."id"\) then exists \(.*fp\.payment_status = 'Paid' and true and fp\.payment_date >= \$1::date and fp\.payment_date <= \$2::date\) else "idesign_orders"\."payment_status" = 'Paid' and true and "idesign_orders"\."payment_date" >= \$3::date and "idesign_orders"\."payment_date" <= \$4::date end/)
   assert.deepEqual(query.params, ['2026-12-01', '2026-12-31', '2026-12-01', '2026-12-31'])
 })
+
+import { financeRowSchema } from './finance'
+import { NO_SALES, parseFinanceListFilters } from '../overview/links'
+
+test('a finance record keeps, sets or clears its sales account', () => {
+  const base = { patientName: 'Riki', category: 'Others', paymentStatus: 'Unpaid' }
+  assert.equal(financeRowSchema.parse(base).salesAccountId, undefined)
+  assert.equal(financeRowSchema.parse({ ...base, salesAccountId: 22 }).salesAccountId, 22)
+  assert.equal(financeRowSchema.parse({ ...base, salesAccountId: null }).salesAccountId, null)
+})
+
+test('the "No sales" filter finds records without a sales account', () => {
+  const filters = parseFinanceListFilters(new URLSearchParams(`salesId=${NO_SALES}`))
+  assert.equal(filters.salesId, NO_SALES)
+  const query = new PgDialect().sqlToQuery(financeListConditions(filters)[0])
+  assert.equal(query.sql, '"idesign_orders"."sales_account_id" is null')
+  assert.equal(parseFinanceListFilters(new URLSearchParams('salesId=abc')).salesId, undefined)
+})

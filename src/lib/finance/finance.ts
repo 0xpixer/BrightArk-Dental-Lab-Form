@@ -97,6 +97,8 @@ export const financeRowSchema = z.object({
   invoiceFileName: optionalText(300),
   paymentLink: optionalUrl,
   doctorAccountId: z.coerce.number().int().positive().optional().nullable().transform((value) => value ?? null),
+  /** Sales account. Left out (undefined) keeps the current one; null clears it. */
+  salesAccountId: z.coerce.number().int().positive().nullable().optional(),
 })
 
 export type FinanceRowInput = z.infer<typeof financeRowSchema>

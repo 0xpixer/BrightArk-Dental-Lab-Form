@@ -5,6 +5,7 @@ import { getDb } from '@/lib/db/client'
 import { adminUsers, idesignOrders } from '@/lib/db/schema'
 import { adoptOrderSales } from '@/lib/relationships/server'
 import { importedOrderRecordsOnly, syncImportedIDesignCases } from '@/lib/idesign/importedCases'
+import { fillMissingSalesFromDoctor } from '@/lib/finance/salesFill'
 
 export async function POST(request: Request) {
   const { session, error } = await requireSuperadmin()
@@ -44,6 +45,8 @@ export async function POST(request: Request) {
     : { doctorAccountId: account.id, assignmentUpdatedBy: Number(session!.user.id), assignmentUpdatedAt: new Date() }
   const updated = await db.update(idesignOrders).set(assignment).where(and(...conditions)).returning({ id: idesignOrders.id, doctorAccountId: idesignOrders.doctorAccountId, salesAccountId: idesignOrders.salesAccountId })
   await syncImportedIDesignCases(updated.map((order) => order.id))
+  // The same doctor's other unassigned rows follow.
+  await fillMissingSalesFromDoctor()
   // Doctors without a sales rep adopt the rep their orders were filed under.
   const pairs = new Map(updated.filter((order) => order.doctorAccountId && order.salesAccountId).map((order) => [order.doctorAccountId!, order.salesAccountId!]))
   for (const [doctorId, salesId] of pairs) await adoptOrderSales(doctorId, salesId, Number(session!.user.id))

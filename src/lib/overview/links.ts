@@ -65,6 +65,9 @@ export const caseListHref = (base: string, filters: CaseListFilters) => build(ba
 export const financeListHref = (base: string, filters: FinanceListFilters) => build(base, FINANCE_KEYS, filters)
 export const labListHref = (base: string, filters: LabListFilters) => build(base, LAB_KEYS, filters)
 
+/** Sales filter value for records without a sales account. */
+export const NO_SALES = 'none'
+
 const id = (value: string | null) => {
   const number = Number(value)
   return Number.isSafeInteger(number) && number > 0 ? String(number) : undefined
@@ -72,7 +75,7 @@ const id = (value: string | null) => {
 const text = (value: string | null) => value?.trim().slice(0, 100) || undefined
 
 function scope(params: URLSearchParams): ScopeFilters {
-  return { country: text(params.get('country')), salesId: id(params.get('salesId')), doctorId: id(params.get('doctorId')), category: text(params.get('category')) }
+  return { country: text(params.get('country')), salesId: params.get('salesId') === NO_SALES ? NO_SALES : id(params.get('salesId')), doctorId: id(params.get('doctorId')), category: text(params.get('category')) }
 }
 
 const date = (params: URLSearchParams, key: string) => parseDateParam(params.get(key)) ?? undefined
@@ -130,7 +133,7 @@ export function describeListFilters(filters: CaseListFilters & FinanceListFilter
   if (filters.invoiceFrom || filters.invoiceTo) chips.push(`Invoice date ${range(filters.invoiceFrom, filters.invoiceTo)}`)
   if (filters.paidFrom || filters.paidTo) chips.push(`Paid ${range(filters.paidFrom, filters.paidTo)}`)
   if (filters.country) chips.push(`Country: ${filters.country}`)
-  if (filters.salesId) chips.push(`Sales: ${names.sales ?? `#${filters.salesId}`}`)
+  if (filters.salesId) chips.push(filters.salesId === NO_SALES ? 'No sales' : `Sales: ${names.sales ?? `#${filters.salesId}`}`)
   if (filters.doctorId) chips.push(`Doctor: ${names.doctor ?? `#${filters.doctorId}`}`)
   if (filters.category) chips.push(`Category: ${categoryLabel(filters.category)}`)
   return chips
