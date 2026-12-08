@@ -40,6 +40,17 @@ export const financePaymentSchema = z.object({
   invoiceFileUrl: z.string().trim().max(2000).optional().nullable().transform((value) => value || null),
   invoiceFileName: text(300),
   note: text(500),
+  paymentLink: z.string().trim().max(2000).optional().nullable().transform((value, context) => {
+    if (!value) return null
+    try {
+      const url = new URL(value)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('protocol')
+      return url.toString()
+    } catch {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Use a full http(s) payment link' })
+      return z.NEVER
+    }
+  }),
 }).superRefine((value, context) => {
   if (value.paymentStatus === 'Paid' && !value.paymentDate) context.addIssue({ code: z.ZodIssueCode.custom, message: 'Add the date it was paid', path: ['paymentDate'] })
 })

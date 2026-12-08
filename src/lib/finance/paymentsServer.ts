@@ -31,6 +31,7 @@ export function serializeFinancePayment(row: PaymentRow, canManage: boolean, tod
     // Admins edit the stored URL; everyone else downloads through the scoped invoice route.
     invoiceFileUrl: canManage ? row.invoiceFileUrl : null,
     note: row.note,
+    paymentLink: row.paymentLink,
   }
 }
 

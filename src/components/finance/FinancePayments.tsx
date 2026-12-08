@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { upload } from '@vercel/blob/client'
-import { ChevronDown, ChevronRight, CirclePlus, Download, FileDown, FileText, Pencil, PencilLine, Plus, Save, Trash2, Upload, X } from 'lucide'
+import { ChevronDown, ChevronRight, CirclePlus, Download, ExternalLink, Link2, FileDown, FileText, Pencil, PencilLine, Plus, Save, Trash2, Upload, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { IDESIGN_APPROVE_BUTTON_CLASS, IDESIGN_VIEW_BUTTON_CLASS } from '@/components/idesign/IDesignTreatmentPlans'
 import { parseFinanceAmount } from '@/lib/finance/calc'
@@ -24,6 +24,7 @@ export interface FinancePayment {
   invoiceFileName: string | null
   invoiceFileUrl: string | null
   note: string | null
+  paymentLink: string | null
 }
 
 interface PaymentDraft {
@@ -36,6 +37,7 @@ interface PaymentDraft {
   invoiceFileUrl: string
   invoiceFileName: string
   note: string
+  paymentLink: string
 }
 
 const NEW_PAYMENT = 0
@@ -63,12 +65,14 @@ export function PaymentsToggle({ total, currency, payments, open, canManage, onT
   if (payments.length === 0 && !canManage) return null
   const summary = summarizePayments(total, payments)
   const settled = summary.balance !== null && summary.balance <= 0 && payments.length > 0
+  // Each payment's own amount: "IDR 20,000,000", or "IDR 20,000,000 + 60,000,000".
+  const amounts = payments.map((payment, index) => index === 0 ? money(payment.amount, currency) : money(payment.amount, null)).join(' + ')
   return (
     <button type="button" onClick={onToggle} aria-expanded={open} className={`${revealOnHover && payments.length === 0 && !open ? 'opacity-0 focus:opacity-100 group-hover:opacity-100' : ''} mt-1 inline-flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-text-muted hover:bg-bg hover:text-text`}>
       <MorphIcon icon={open ? ChevronDown : ChevronRight} className="h-3 w-3 shrink-0" />
       {payments.length === 0
         ? <span>Split into payments</span>
-        : <span className="truncate">{payments.length} payment{payments.length === 1 ? '' : 's'} · {settled ? <span className="text-green-700">Paid in full</span> : <>Balance <span className={summary.balance !== null && summary.balance > 0 ? 'font-semibold text-text' : ''}>{money(summary.balance, currency)}</span></>}</span>}
+        : <span className="truncate" title={amounts}>{payments.length === 1 ? (payments[0].note || '1 payment') : `${payments.length} payments`} · <span className="font-semibold text-text">{amounts}</span>{settled && <span className="text-green-700"> · Paid in full</span>}</span>}
       {payments.some((payment) => payment.overdue) && <span className="ml-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" title="A payment is overdue" />}
     </button>
   )
@@ -96,13 +100,13 @@ export function PaymentsPanel({ financeId, total, currency, payments, canManage,
     setError('')
     setEditingId(NEW_PAYMENT)
     // A first payment is the down payment; later ones default to what is left.
-    setDraft({ amount: remaining && payments.length > 0 ? String(remaining) : '', paymentStatus: 'Unpaid', invoiceNo: '', invoiceDate: new Date().toISOString().slice(0, 10), dueDate: '', paymentDate: '', invoiceFileUrl: '', invoiceFileName: '', note: payments.length === 0 ? 'Down payment' : '' })
+    setDraft({ amount: remaining && payments.length > 0 ? String(remaining) : '', paymentStatus: 'Unpaid', invoiceNo: '', invoiceDate: new Date().toISOString().slice(0, 10), dueDate: '', paymentDate: '', invoiceFileUrl: '', invoiceFileName: '', note: payments.length === 0 ? 'Down payment' : '', paymentLink: '' })
   }
 
   function startEdit(payment: FinancePayment) {
     setError('')
     setEditingId(payment.id)
-    setDraft({ amount: String(payment.amount), paymentStatus: payment.paymentStatus, invoiceNo: payment.invoiceNo ?? '', invoiceDate: payment.invoiceDate ?? '', dueDate: payment.dueDate ?? '', paymentDate: payment.paymentDate ?? '', invoiceFileUrl: payment.invoiceFileUrl ?? '', invoiceFileName: payment.invoiceFileName ?? '', note: payment.note ?? '' })
+    setDraft({ amount: String(payment.amount), paymentStatus: payment.paymentStatus, invoiceNo: payment.invoiceNo ?? '', invoiceDate: payment.invoiceDate ?? '', dueDate: payment.dueDate ?? '', paymentDate: payment.paymentDate ?? '', invoiceFileUrl: payment.invoiceFileUrl ?? '', invoiceFileName: payment.invoiceFileName ?? '', note: payment.note ?? '', paymentLink: payment.paymentLink ?? '' })
   }
 
   function cancel() {
@@ -188,7 +192,10 @@ export function PaymentsPanel({ financeId, total, currency, payments, canManage,
                   {payment.invoiceNo || payment.invoiceDate ? <p className="truncate">Invoice {[payment.invoiceNo, day(payment.invoiceDate)].filter(Boolean).join(' · ')}</p> : <p>No invoice yet</p>}
                   {payment.hasInvoice && <a href={invoiceHref(payment)} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 font-medium text-text underline-offset-4 hover:underline" title={payment.invoiceFileName ?? 'Download invoice'}><MorphIcon icon={Download} hoverIcon={FileDown} className="h-3 w-3" />Invoice</a>}
                 </div>
+                <div className="min-w-0">
                 <p className="text-text-muted">{payment.paymentStatus === 'Paid' ? <>Paid <span className="text-text">{day(payment.paymentDate)}</span></> : payment.effectiveDueDate ? <>Due <span className={payment.overdue ? 'font-semibold text-red-700' : 'text-text'}>{day(payment.effectiveDueDate)}</span></> : '—'}</p>
+                {payment.paymentLink && payment.paymentStatus !== 'Paid' && <a href={payment.paymentLink} target="_blank" rel="noreferrer noopener" className="mt-0.5 inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"><MorphIcon icon={Link2} hoverIcon={ExternalLink} className="h-3 w-3" />Pay now</a>}
+                </div>
                 {canManage
                   ? <div className="flex items-center justify-end gap-1">
                       <button type="button" onClick={() => startEdit(payment)} disabled={editingId !== null || busy} className="grid h-7 w-7 place-items-center rounded text-text-muted hover:bg-bg hover:text-text disabled:opacity-35" title="Edit payment"><MorphIcon icon={Pencil} hoverIcon={PencilLine} className="h-3.5 w-3.5" /><span className="sr-only">Edit payment</span></button>
@@ -245,8 +252,9 @@ function PaymentForm({ draft, setDraft, currency, busy, uploading, onUpload, onS
           ? <div className="flex h-8 items-center gap-1"><a href={draft.invoiceFileUrl} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-text underline-offset-4 hover:underline"><MorphIcon icon={FileText} className="h-3 w-3 shrink-0" /><span className="truncate">{draft.invoiceFileName || 'Invoice'}</span></a><button type="button" onClick={() => setDraft((current) => current && { ...current, invoiceFileUrl: '', invoiceFileName: '' })} className="grid h-6 w-6 shrink-0 place-items-center rounded text-text-muted hover:bg-bg hover:text-red-600" title="Remove invoice file"><MorphIcon icon={Trash2} className="h-3 w-3" /><span className="sr-only">Remove invoice file</span></button></div>
           : <label className={`${IDESIGN_VIEW_BUTTON_CLASS} cursor-pointer ${uploading ? 'opacity-50' : ''}`}><MorphIcon icon={Upload} className="h-3 w-3" />{uploading ? 'Uploading...' : 'Upload invoice'}<input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) onUpload(file); event.target.value = '' }} /></label>}
       </div>
-      <label className="min-w-0 sm:col-span-2 lg:col-span-1"><span className="mb-0.5 block text-[10px] font-medium uppercase text-text-muted">Note</span><input aria-label="Note" value={draft.note} onChange={set('note')} className={INPUT} placeholder="e.g. Down payment, 2nd payment" /></label>
-      <div className="flex items-end justify-end gap-1.5">
+      <label className="min-w-0"><span className="mb-0.5 block text-[10px] font-medium uppercase text-text-muted">Payment link</span><input aria-label="Payment link" type="url" value={draft.paymentLink} onChange={set('paymentLink')} className={INPUT} placeholder="https://" /></label>
+      <label className="min-w-0"><span className="mb-0.5 block text-[10px] font-medium uppercase text-text-muted">Note</span><input aria-label="Note" value={draft.note} onChange={set('note')} className={INPUT} placeholder="e.g. Down payment, 2nd payment" /></label>
+      <div className="flex items-end justify-end gap-1.5 sm:col-span-2 lg:col-span-4">
         <button type="button" onClick={onCancel} disabled={busy} className="inline-flex h-8 items-center gap-1 rounded-card px-2 text-[11px] font-semibold text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={X} className="h-3 w-3" />Cancel</button>
         <button type="button" onClick={onSave} disabled={busy || uploading || !valid} className={`${IDESIGN_APPROVE_BUTTON_CLASS} gap-1.5`}><MorphIcon icon={Save} className="h-3 w-3" />{busy ? 'Saving...' : isNew ? 'Add' : 'Save'}</button>
       </div>

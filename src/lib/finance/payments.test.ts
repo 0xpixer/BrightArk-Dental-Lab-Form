@@ -55,3 +55,8 @@ test('a Paid payment needs its payment date and a positive amount', () => {
   const parsed = financePaymentSchema.parse({ amount: '1,500,000', paymentStatus: 'Paid', paymentDate: '2026-12-01' })
   assert.equal(parsed.amount, '1500000')
 })
+
+test('a payment link must be a full http(s) link', () => {
+  assert.equal(financePaymentSchema.safeParse({ amount: '100', paymentStatus: 'Unpaid', paymentLink: 'pay.example.com' }).success, false)
+  assert.equal(financePaymentSchema.parse({ amount: '100', paymentStatus: 'Unpaid', paymentLink: 'https://pay.example.com/dp' }).paymentLink, 'https://pay.example.com/dp')
+})

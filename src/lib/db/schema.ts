@@ -212,6 +212,8 @@ export const financePayments = pgTable('finance_payments', {
   invoiceFileUrl: text('invoice_file_url'),
   invoiceFileName: text('invoice_file_name'),
   note: text('note'),
+  /** This payment's own link (e.g. for the down payment). */
+  paymentLink: text('payment_link'),
   createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
