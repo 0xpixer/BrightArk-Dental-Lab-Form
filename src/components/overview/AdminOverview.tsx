@@ -394,7 +394,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   const ranged = period?.kind === 'range'
   // Overview row funnel: the cases submitted in the period, then those of them approved or paid (at any time).
   const submittedCohort = { ...scope, ...created, submitted: true }
-  const share = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}% of submitted` : 'Nothing submitted'
+  const share = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}% of submitted · to date` : 'Nothing submitted'
   const showRegister = data ? data.registered !== null : links.viewer !== 'designer'
 
   return (
