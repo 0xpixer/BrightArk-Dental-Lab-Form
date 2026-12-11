@@ -372,6 +372,13 @@
       "when": 1796173915195,
       "tag": "0052_finance_rows_for_three_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796173916195,
+      "tag": "0053_academy_plan_modification_section",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, Clock, MapPin, Settings2 } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
-import { ACADEMY_SECTIONS } from '@/lib/academy/academy'
+import { ACADEMY_COURSES, ACADEMY_SECTIONS } from '@/lib/academy/academy'
 import type { AcademyArticle, AcademyEvent } from '@/lib/db/schema'
 
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
@@ -14,16 +14,20 @@ export function AcademyHome({ basePath, articles, events, manageHref }: { basePa
       {manageHref && <Link href={manageHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card border border-border px-4 text-sm font-semibold text-text hover:bg-bg"><MorphIcon icon={Settings2} className="h-4 w-4" />Manage Academy</Link>}
     </header>
 
-    {ACADEMY_SECTIONS.map((section) => {
-      const items = articles.filter((article) => article.section === section.id)
-      if (!items.length) return null
-      return <section key={section.id} aria-labelledby={`academy-${section.id}`}>
-        <div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 id={`academy-${section.id}`} className="text-sm font-semibold text-text">{section.title}</h2></div>
-        <p className="mt-1 text-xs text-text-muted">{section.subtitle}</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {items.map((article) => <ArticleCard key={article.id} article={article} href={`${basePath}/${article.slug}`} />)}
-        </div>
-      </section>
+    {[...ACADEMY_COURSES, { id: null, title: null }].map((course) => {
+      const sections = ACADEMY_SECTIONS.filter((section) => section.course === course.id)
+      const filled = sections.map((section, index) => ({ section, number: index + 1, items: articles.filter((article) => article.section === section.id) })).filter((group) => group.items.length)
+      if (!filled.length) return null
+      return <div key={course.id ?? 'other'} className="space-y-8">
+        {course.title && <h2 className="border-b border-border pb-2 text-base font-semibold text-text">{course.title}</h2>}
+        {filled.map(({ section, number, items }) => <section key={section.id} id={section.id} className="scroll-mt-20" aria-labelledby={`academy-${section.id}`}>
+          <div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h3 id={`academy-${section.id}`} className="text-sm font-semibold text-text">{course.id ? `${number}. ` : ''}{section.title}</h3></div>
+          <p className="mt-1 text-xs text-text-muted">{section.subtitle}</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {items.map((article) => <ArticleCard key={article.id} article={article} href={`${basePath}/${article.slug}`} />)}
+          </div>
+        </section>)}
+      </div>
     })}
 
     {events.length > 0 && <section aria-labelledby="academy-training">

@@ -5,11 +5,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { BookOpen, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, GraduationCap, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
+import { BookOpen, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
 import { formatAdminRole } from '@/lib/admin/roles'
 import { canViewCrm } from '@/lib/crm/crm'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { AcademyNav } from '@/components/academy/AcademyNav'
 import { ClearAlignerActiveIcon, ClearAlignerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
@@ -85,7 +86,7 @@ export function AdminSidebar({ username, role }: AdminSidebarProps) {
           ...(canViewCrm(role) ? [<NavLink key="crm" href="/admin/crm" label="Sales CRM" icon={Contact} hoverIcon={BookUser} active={pathname.startsWith('/admin/crm')} showLabels={showLabels} />] : []),
         ]
       })}
-      <NavLink href="/admin/academy" label="Academy" icon={GraduationCap} hoverIcon={BookOpen} active={pathname.startsWith('/admin/academy') && !pathname.startsWith('/admin/academy/manage')} showLabels={showLabels} />
+      <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
       <NavLink href="/admin/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/admin/faq')} showLabels={showLabels} />
       <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}
         <NavLink href="/admin/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/admin/profile')} showLabels={showLabels} />

@@ -1,16 +1,29 @@
 import sanitizeHtml from 'sanitize-html'
 import { z } from 'zod'
 
-/** Listing sections, in the order the Academy page shows them. */
-export const ACADEMY_SECTIONS = [
-  { id: 'knowledge-base', title: 'Knowledge Base', subtitle: 'Understand everything about BrightArk products' },
-  { id: 'clear-aligners-101', title: 'Clear Aligners 101', subtitle: 'Discover stories, tips, and insights' },
-  { id: 'clinical-cases', title: 'Clinical Cases', subtitle: 'Real cases and how BrightArk plans them' },
-  { id: 'plan-review', title: 'Treatment Plan Review', subtitle: 'A step-by-step checklist before you approve a plan' },
-  { id: 'attachment-bonding', title: 'Attachment Bonding', subtitle: 'Chairside steps and tips for bonding attachments' },
-  { id: 'ipr', title: 'Interproximal Reduction (IPR)', subtitle: 'When, how and how much to reduce' },
-  { id: 'news', title: 'BrightArk News', subtitle: 'Latest update' },
+/** The two course tracks the Academy is organised into; News sits outside them. */
+export const ACADEMY_COURSES = [
+  { id: 'basic', title: 'Basic Courses' },
+  { id: 'advanced', title: 'Advanced Courses' },
 ] as const
+export type AcademyCourseId = (typeof ACADEMY_COURSES)[number]['id']
+
+/**
+ * Listing sections (topics), in the order the Academy page and the sidebar tree show them.
+ * `course` places a topic under Basic or Advanced Courses; `navLabel` is the shorter sidebar label.
+ */
+export const ACADEMY_SECTIONS = [
+  { id: 'clear-aligners-101', course: 'basic', title: 'Introduction to Clear Aligners', navLabel: 'Introduction', subtitle: 'How aligners work, who they suit, and their advantages' },
+  { id: 'knowledge-base', course: 'basic', title: 'Using iDesign and the Order Portal', navLabel: 'Using iDesign', subtitle: 'Submit cases, approve plans and get around the portal' },
+  { id: 'plan-review', course: 'basic', title: 'Checking a Treatment Plan', navLabel: 'Checking a Treatment Plan', subtitle: 'A step-by-step checklist before you approve a plan' },
+  { id: 'attachment-bonding', course: 'basic', title: 'Attachments', navLabel: 'Attachments', subtitle: 'Chairside steps and tips for bonding attachments' },
+  { id: 'ipr', course: 'basic', title: 'Interproximal Reduction (IPR)', navLabel: 'IPR', subtitle: 'When, how and how much to reduce' },
+  { id: 'plan-modification', course: 'advanced', title: 'Modifying a Treatment Plan', navLabel: 'Modifying a Treatment Plan', subtitle: 'Edit a plan yourself in the iDesign editor' },
+  { id: 'clinical-cases', course: 'advanced', title: 'Clinical Cases', navLabel: 'Clinical Cases', subtitle: 'Real cases and how BrightArk plans them' },
+  { id: 'extraction', course: 'advanced', title: 'Extraction Cases (Class III)', navLabel: 'Extraction (Class III)', subtitle: 'Planning extraction cases with clear aligners' },
+  { id: 'open-bite', course: 'advanced', title: 'Open Bite', navLabel: 'Open Bite', subtitle: 'Correcting open bite with clear aligners' },
+  { id: 'news', course: null, title: 'BrightArk News', navLabel: 'BrightArk News', subtitle: 'Latest update' },
+] as const satisfies ReadonlyArray<{ id: string; course: AcademyCourseId | null; title: string; navLabel: string; subtitle: string }>
 
 export type AcademySectionId = (typeof ACADEMY_SECTIONS)[number]['id']
 export const ACADEMY_SECTION_IDS = ACADEMY_SECTIONS.map((section) => section.id) as [AcademySectionId, ...AcademySectionId[]]
