@@ -109,3 +109,18 @@ test('update payload accepts one field at a time', () => {
   assert.equal(updateAlignerProductionSchema.safeParse({ note: null }).success, true)
   assert.equal(updateAlignerProductionSchema.safeParse({ note: 'x'.repeat(2001) }).success, false)
 })
+
+test('the first delivery moves a pre-delivery order to Delivered; later batches leave it alone', async () => {
+  const { progressAfterDelivery } = await import('./production')
+  for (const progress of ['Approved', 'In Production', 'Produced', 'Shipped']) assert.equal(progressAfterDelivery(null, 1, progress), 'Delivered')
+  // Older cases recorded straight at a later batch still count as their first delivery.
+  assert.equal(progressAfterDelivery(null, 2, 'Shipped'), 'Delivered')
+  // 1-10 → 11-20 and so on do not touch the status.
+  assert.equal(progressAfterDelivery(1, 2, 'Delivered'), null)
+  assert.equal(progressAfterDelivery(1, 2, 'Shipped'), null)
+  // Clearing the delivery or staying at Not delivered does nothing.
+  assert.equal(progressAfterDelivery(1, null, 'Delivered'), null)
+  assert.equal(progressAfterDelivery(null, null, 'Shipped'), null)
+  // Statuses past Shipped, or held by a Superadmin, are kept.
+  for (const progress of ['Delivered', 'Completed', 'Suspended', 'Canceled', 'Lab Designing']) assert.equal(progressAfterDelivery(null, 1, progress), null)
+})

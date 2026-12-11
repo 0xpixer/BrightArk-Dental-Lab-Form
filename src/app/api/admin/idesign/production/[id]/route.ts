@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
-import { alignerProduction, idesignOrders, idesignTreatmentCourses } from '@/lib/db/schema'
+import { alignerProduction, idesignCases, idesignOrders, idesignTreatmentCourses } from '@/lib/db/schema'
 import {
   applyBatchChange,
   batchCount,
@@ -10,6 +10,7 @@ import {
   canViewAlignerProduction,
   isValidBatch,
   parseTotalStages,
+  progressAfterDelivery,
   RETAINER_BATCH,
   updateAlignerProductionSchema,
 } from '@/lib/idesign/production'
@@ -87,5 +88,20 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   await db.insert(alignerProduction).values({ caseId, ...values })
     .onConflictDoUpdate({ target: alignerProduction.caseId, set: values })
   await recordIDesignActivity({ caseId, eventType: 'production_updated', detail, ...sessionActor(session!) })
-  return NextResponse.json({ success: true })
+
+  // The first stages reaching the doctor marks the order Delivered on the order lists.
+  const nextProgress = progressAfterDelivery(current?.deliveredBatch, state.deliveredBatch, caseRow.latestProgress)
+  if (nextProgress) {
+    await db.update(idesignCases).set({ latestProgress: nextProgress, updatedAt: now }).where(eq(idesignCases.id, caseId))
+    if (caseRow.importedOrderId) {
+      await db.update(idesignOrders).set({ latestProgress: nextProgress, sourceUpdatedOn: now.toISOString().slice(0, 10), updatedAt: now }).where(eq(idesignOrders.id, caseRow.importedOrderId))
+    }
+    await recordIDesignActivity({
+      caseId,
+      eventType: 'status_changed',
+      detail: `Status changed from ${caseRow.latestProgress} to ${nextProgress} (stages ${batchLabel(state.deliveredBatch!, state.totalStages)} delivered)`,
+      ...sessionActor(session!),
+    })
+  }
+  return NextResponse.json({ success: true, latestProgress: nextProgress ?? caseRow.latestProgress })
 }

@@ -82,6 +82,20 @@ export function applyBatchChange(
   return { deliveredBatch: nextBatch, batchDeliveredOn: today }
 }
 
+/** Statuses a case can be in before its first stages reach the doctor; only these move to Delivered on their own. */
+export const PRE_DELIVERY_PROGRESS = ['Approved', 'In Production', 'Produced', 'Shipped'] as const
+export const DELIVERED_PROGRESS = 'Delivered'
+
+/**
+ * The first delivery (Not delivered → 1-10, or straight to a later batch for older cases) moves the order to
+ * Delivered. Later batches, clearing the delivery, and cases already past Shipped (Completed, Suspended …) leave
+ * the status alone. Returns the new status, or null when it stays.
+ */
+export function progressAfterDelivery(previousBatch: number | null | undefined, nextBatch: number | null | undefined, currentProgress: string) {
+  if (previousBatch || !nextBatch) return null
+  return (PRE_DELIVERY_PROGRESS as readonly string[]).includes(currentProgress) ? DELIVERED_PROGRESS : null
+}
+
 /** Total stages from an imported spreadsheet value ("24", "24 steps"); null when it is not a usable number. */
 export function parseTotalStages(value: string | number | null | undefined) {
   if (value === null || value === undefined) return null
