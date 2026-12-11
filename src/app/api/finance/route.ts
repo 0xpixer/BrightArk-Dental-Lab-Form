@@ -8,7 +8,7 @@ import { buildFinanceMonthSummary } from '@/lib/finance/calc'
 import { canManageFinance, canViewFinance, financeRowSchema, financeRowValues, financeTabCategories, FINANCE_PAYMENT_STATUSES, isAllowedInvoiceUrl, parseFinanceTab } from '@/lib/finance/finance'
 import {
   financeBaseQuery,
-  financeNotCanceledCondition,
+  financeVisibleCondition,
   financeOverdueCondition,
   getActiveDoctor,
   getActiveDoctors,
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   const today = new Date().toISOString().slice(0, 10)
 
   const scope = await getFinanceScope(userId, role)
-  const conditions: SQL[] = [financeNotCanceledCondition()]
+  const conditions: SQL[] = [financeVisibleCondition()]
   if (scope) conditions.push(scope)
   // Devices & Service also takes any category outside the known list, so no row falls between tabs.
   // Overview has no category condition: it is every tab's rows together.

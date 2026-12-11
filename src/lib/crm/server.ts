@@ -8,7 +8,7 @@ import { requireSession } from '@/lib/admin/session'
 import { IDESIGN_CLOSED_PROGRESS } from '@/lib/idesign/orders'
 import { ORDER_TERMINAL_STATUSES } from '@/lib/orderStatus'
 import { displayFinanceTotal } from '@/lib/finance/calc'
-import { financeNotCanceledCondition } from '@/lib/finance/server'
+import { financeVisibleCondition } from '@/lib/finance/server'
 import { buildCrmAccess, canViewCrm, crmFieldAccess, crmTagDiscount, sumByCurrency, type CrmAccess, type MoneyTotal } from './crm'
 import { crmScopeSql } from './queries'
 import { groupCrmDuplicates } from './duplicates'
@@ -156,7 +156,7 @@ export async function getCrmDoctorStats(doctorIds: number[]): Promise<Map<number
       discount: idesignOrders.discount,
       totalAmount: idesignOrders.totalAmount,
       currency: sql<string | null>`coalesce(${idesignOrders.originalCurrency}, ${idesignOrders.paymentCurrency})`,
-    }).from(idesignOrders).where(and(inArray(idesignOrders.doctorAccountId, idsToLoad), eq(idesignOrders.paymentStatus, 'Unpaid'), financeNotCanceledCondition())),
+    }).from(idesignOrders).where(and(inArray(idesignOrders.doctorAccountId, idsToLoad), eq(idesignOrders.paymentStatus, 'Unpaid'), financeVisibleCondition())),
   ])
   const entry = (id: number) => {
     let value = stats.get(id)

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { desc, eq } from 'drizzle-orm'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
-import { financeNotCanceledCondition } from '@/lib/finance/server'
+import { financeVisibleCondition } from '@/lib/finance/server'
 import { withInstallments } from '@/lib/finance/paymentsServer'
 import { adminUsers, appSettings, idesignCases, idesignOrders, idesignTreatmentPlans, orders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isAdminRole, isDesignerRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
       doctorAccountId: idesignOrders.doctorAccountId,
       salesAccountId: idesignOrders.salesAccountId,
       sourceCountry: idesignOrders.country,
-    }).from(idesignOrders).where(financeNotCanceledCondition())
+    }).from(idesignOrders).where(financeVisibleCondition())
     // Same scope as the Finance page for sales: rows of their doctors or filed under their sales accounts.
     // Installments are attached so Paid totals count each one on its own payment date.
     return withInstallments(rows).then((list) => list.filter((row) => !scopeSalesIds

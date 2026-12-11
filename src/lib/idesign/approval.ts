@@ -1,4 +1,4 @@
-const PRE_APPROVAL_STATUSES = ['Entering Info', 'Lab Designing', 'Awaiting Approval']
+export const PRE_APPROVAL_STATUSES = ['Entering Info', 'Lab Designing', 'Awaiting Approval']
 
 export function getIDesignPlanApprovalState(latestProgress: string, planStatus: string | null) {
   // A canceled case was never necessarily approved, so only an explicitly approved plan counts.

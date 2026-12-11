@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, idesignCases, idesignOrders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isPortalRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
+import { PRE_APPROVAL_STATUSES } from '@/lib/idesign/approval'
 import { getOrderOwnerId } from '@/lib/portal/access'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import {
@@ -27,12 +28,18 @@ export async function getFinanceScope(userId: number, role: string) {
 }
 
 /**
- * Finance hides rows whose aligner case is Canceled (linked by case_id, or the case imported from the row)
- * or whose Dental Lab order is canceled.
+ * Rows Finance shows. Hidden: rows whose aligner case (linked by case_id, or imported from the row) is Canceled
+ * or not approved by the doctor yet, and rows whose Dental Lab order is canceled.
+ * Approved matches getIDesignPlanApprovalState, plus any plan approved earlier. Suspended can come before or after
+ * approval, so it needs an approved plan. Rows without a case (iScan, Others, added by hand) have nothing to approve.
  */
-export function financeNotCanceledCondition() {
+export function financeVisibleCondition() {
+  const needsApprovedPlan = sql.join([...PRE_APPROVAL_STATUSES, 'Suspended'].map((status) => sql`${status}`), sql`, `)
   return sql`(${idesignOrders.latestProgress} <> 'Canceled'
-    and not exists (select 1 from idesign_cases canceled_case where (canceled_case.id = ${idesignOrders.caseId} or canceled_case.imported_order_id = ${idesignOrders.id}) and canceled_case.latest_progress = 'Canceled')
+    and not exists (select 1 from idesign_cases hidden_case where (hidden_case.id = ${idesignOrders.caseId} or hidden_case.imported_order_id = ${idesignOrders.id})
+      and (hidden_case.latest_progress = 'Canceled' or (hidden_case.latest_progress in (${needsApprovedPlan})
+        and hidden_case.plan_review_status <> 'approved'
+        and not exists (select 1 from idesign_treatment_plans approved_plan where approved_plan.case_id = hidden_case.id and (approved_plan.status = 'approved' or approved_plan.approved_at is not null)))))
     and not exists (select 1 from orders canceled_order where canceled_order.id = ${idesignOrders.dentalOrderId} and canceled_order.status = 'canceled'))`
 }
 
