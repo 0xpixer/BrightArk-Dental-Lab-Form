@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { signOut } from 'next-auth/react'
-import { BookOpen, CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
+import { BookOpen, CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
 import { formatAdminRole } from '@/lib/admin/roles'
 import { canViewCrm } from '@/lib/crm/crm'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
@@ -18,7 +17,7 @@ import { SidebarModule } from '@/components/sidebar/SidebarModule'
 import { InstallAppButton } from '@/components/installApp/InstallAppButton'
 import { MobileDrawerBackdrop, MobileDrawerClose, MobileTopBar, sidebarAsideClass, useMobileDrawer } from '@/components/sidebar/MobileNav'
 
-interface AdminSidebarProps { username: string; role: string; isConsultant?: boolean }
+interface AdminSidebarProps { username: string; displayName?: string | null; role: string; isConsultant?: boolean }
 
 interface NavItem { href: string; label: string; icon: IconNode; hoverIcon: IconNode; roles?: string[]; external?: boolean }
 interface NavModule { id: string; label: string; icon: IconNode; hoverIcon: IconNode; roles: string[]; items: NavItem[] }
@@ -41,8 +40,10 @@ const MODULES: NavModule[] = [
   ] },
 ]
 
-export function AdminSidebar({ username, role, isConsultant = false }: AdminSidebarProps) {
+export function AdminSidebar({ username, displayName: name, role, isConsultant = false }: AdminSidebarProps) {
+  const displayName = name?.trim() || username
   const pathname = usePathname()
+  const profileActive = pathname.startsWith('/admin/profile')
   const { collapsed, toggleCollapsed } = useSidebarCollapse()
   const showLabels = !collapsed
   const drawer = useMobileDrawer(pathname)
@@ -89,9 +90,6 @@ export function AdminSidebar({ username, role, isConsultant = false }: AdminSide
       <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
       {(isConsultant || ['admin', 'superadmin', 'sales', 'sales_director'].includes(role)) && <NavLink href="/admin/consultations" label="Consultations" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/admin/consultations')} showLabels={showLabels} />}
       <NavLink href="/admin/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/admin/faq')} showLabels={showLabels} />
-      <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}
-        <NavLink href="/admin/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/admin/profile')} showLabels={showLabels} />
-      </div>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
     </nav>
 
@@ -99,8 +97,7 @@ export function AdminSidebar({ username, role, isConsultant = false }: AdminSide
       <NavLink href="/admin/dental-anatomy" label="3D Dental Anatomy" icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/admin/dental-anatomy')} showLabels={showLabels} />
       <InstallAppButton showLabels={showLabels} />
       <a href="https://www.thebrightark.com" target="_blank" rel="noreferrer" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title="BrightArk Website"><MorphIcon icon={Globe2} hoverIcon={ExternalLink} className="h-3.5 w-3.5" /><span className={showLabels ? '' : 'md:hidden'}>BrightArk Website</span></a>
-      <div className={`mb-2 px-2 pt-1 ${showLabels ? '' : 'md:hidden'}`}><p className="text-sm font-medium text-text">{username}</p><span className="mt-1 inline-block rounded bg-bg px-2 py-0.5 text-[10px] font-semibold capitalize text-text-muted">{formatAdminRole(role)}</span></div>
-      <button type="button" onClick={() => signOut({ callbackUrl: '/admin/login' })} className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title="Sign out"><MorphIcon icon={LogOut} hoverIcon={DoorOpen} className="h-3.5 w-3.5" /><span className={showLabels ? '' : 'md:hidden'}>Sign Out</span></button>
+      <Link href="/admin/profile" title={`${displayName} · My Profile`} aria-current={profileActive ? 'page' : undefined} className={`mt-1 flex w-full items-center gap-3 rounded-card px-3 py-2 transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${profileActive ? 'bg-primary text-white' : 'text-text hover:bg-bg'}`}><MorphIcon icon={UserCircle} hoverIcon={UserRoundCog} className="h-[18px] w-[18px] shrink-0" /><span className={`min-w-0 ${showLabels ? '' : 'md:hidden'}`}><span className="block truncate text-sm font-medium">{displayName}</span><span className={`block text-xs capitalize ${profileActive ? 'text-white/80' : 'text-text-muted'}`}>{formatAdminRole(role)}</span></span></Link>
     </div>
   </aside>
   </>

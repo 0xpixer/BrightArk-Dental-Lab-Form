@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation'
 import { PortalSidebar } from '@/components/portal/PortalSidebar'
 import { loadFinanceGate } from '@/lib/finance/accessServer'
 import { isTourEligible } from '@/lib/onboarding/tourServer'
+import { getDb } from '@/lib/db/client'
+import { adminUsers } from '@/lib/db/schema'
+import { eq } from 'drizzle-orm'
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const session = await auth()
@@ -12,5 +15,6 @@ export default async function PortalLayout({ children }: { children: React.React
   // Clinic staff only see Finance when their doctor shares it.
   const financeVisible = session.user.role !== 'clinic_staff' || !(await loadFinanceGate(Number(session.user.id), session.user.role)).gate.hidden
   const tourEligible = await isTourEligible(Number(session.user.id))
-  return <div className="flex min-h-screen flex-col bg-bg md:flex-row"><PortalSidebar userId={session.user.id} tourEligible={tourEligible} username={session.user.username} role={session.user.role} financeVisible={financeVisible} /><div className="flex min-w-0 flex-1 flex-col"><main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6">{children}</main></div><InstallAppPrompt /></div>
+  const [me] = await getDb().select({ fullName: adminUsers.fullName }).from(adminUsers).where(eq(adminUsers.id, Number(session.user.id))).limit(1)
+  return <div className="flex min-h-screen flex-col bg-bg md:flex-row"><PortalSidebar userId={session.user.id} tourEligible={tourEligible} username={session.user.username} displayName={me?.fullName} role={session.user.role} financeVisible={financeVisible} /><div className="flex min-w-0 flex-1 flex-col"><main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6">{children}</main></div><InstallAppPrompt /></div>
 }

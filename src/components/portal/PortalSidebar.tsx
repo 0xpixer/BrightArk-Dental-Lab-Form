@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { signOut } from 'next-auth/react'
-import { CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, Boxes, Box, CircleDollarSign, CirclePlus, DoorOpen, ExternalLink, Globe2, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, UserCircle, UserRoundCog, Wallet, type IconNode } from 'lucide'
+import { CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, Boxes, Box, CircleDollarSign, CirclePlus, ExternalLink, Globe2, LayoutDashboard, LayoutGrid, List, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, UserCircle, UserRoundCog, Wallet, type IconNode } from 'lucide'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { AcademyNav } from '@/components/academy/AcademyNav'
@@ -28,8 +27,10 @@ const MODULES: Array<{ id: string; label: string; icon: IconNode; hoverIcon: Ico
   ] },
 ]
 
-export function PortalSidebar({ userId, username, role, financeVisible = true, tourEligible = false }: { userId?: string; username: string; role: string; financeVisible?: boolean; tourEligible?: boolean }) {
+export function PortalSidebar({ userId, username, displayName: name, role, financeVisible = true, tourEligible = false }: { userId?: string; username: string; displayName?: string | null; role: string; financeVisible?: boolean; tourEligible?: boolean }) {
   const pathname = usePathname()
+  const displayName = name?.trim() || username
+  const profileActive = pathname.startsWith('/portal/profile')
   const { collapsed, toggleCollapsed } = useSidebarCollapse()
   const showLabels = !collapsed
   const drawer = useMobileDrawer(pathname)
@@ -48,15 +49,13 @@ export function PortalSidebar({ userId, username, role, financeVisible = true, t
       <AcademyNav basePath="/portal/academy" pathname={pathname} collapsed={collapsed} />
       <NavLink tour="consultations" href="/portal/consultations" label="Book a Consultation" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/portal/consultations')} showLabels={showLabels} />
       <NavLink href="/portal/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/portal/faq')} showLabels={showLabels} />
-      <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}<NavLink href="/portal/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/portal/profile')} showLabels={showLabels} /></div>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
     </nav>
     <div className="border-t border-border p-2">
       <NavLink href="/portal/dental-anatomy" label="3D Dental Anatomy" icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/portal/dental-anatomy')} showLabels={showLabels} />
       <InstallAppButton showLabels={showLabels} />
       <a href="https://www.thebrightark.com" target="_blank" rel="noreferrer" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title="BrightArk Website"><MorphIcon icon={Globe2} hoverIcon={ExternalLink} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>BrightArk Website</span></a>
-      <div className={`mb-2 px-2 pt-1 ${showLabels ? '' : 'md:hidden'}`}><p className="text-sm font-medium text-text">{username}</p><p className="text-xs capitalize text-text-muted">{role.replace('_', ' ')}</p></div>
-      <button type="button" onClick={() => signOut({ callbackUrl: '/admin/login' })} title="Sign out" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`}><MorphIcon icon={LogOut} hoverIcon={DoorOpen} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>Sign Out</span></button>
+      <Link href="/portal/profile" title={`${displayName} · My Profile`} aria-current={profileActive ? 'page' : undefined} className={`mt-1 flex w-full items-center gap-3 rounded-card px-3 py-2 transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${profileActive ? 'bg-primary text-white' : 'text-text hover:bg-bg'}`}><MorphIcon icon={UserCircle} hoverIcon={UserRoundCog} className="h-[18px] w-[18px] shrink-0" /><span className={`min-w-0 ${showLabels ? '' : 'md:hidden'}`}><span className="block truncate text-sm font-medium">{displayName}</span><span className={`block text-xs capitalize ${profileActive ? 'text-white/80' : 'text-text-muted'}`}>{role.replace('_', ' ')}</span></span></Link>
     </div>
   </aside>
     {userId && <OnboardingTour userId={userId} eligible={tourEligible} setDrawerOpen={drawer.setOpen} />}

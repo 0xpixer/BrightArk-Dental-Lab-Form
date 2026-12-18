@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Toast } from '@/components/admin/Toast'
 import { formatAdminRole } from '@/lib/admin/roles'
+import { SignOutCard } from '@/components/ui/SignOutCard'
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<{ username: string; role: string; fullName: string } | null>(null)
@@ -152,6 +153,8 @@ export default function ProfilePage() {
           </button>
         </form>
       </div>
+
+      <SignOutCard className="mt-6" />
 
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
