@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const [summary, ledger] = await Promise.all([creditSummary(doctorId, rules), creditLedger(doctorId)])
     return NextResponse.json({ summary, ledger: ledger.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) })
   }
-  return NextResponse.json({ canAdjust: who.access.canManageAll, doctors: await listDoctorCredits(who.doctorIds) })
+  return NextResponse.json({ canAdjust: who.access.canManageAll, paidOrdersPerCredit: rules.paidOrdersPerCredit, doctors: await listDoctorCredits(who.doctorIds) })
 }
 
 /** Manual adjustment (admins only): { doctorId, delta, note }. */

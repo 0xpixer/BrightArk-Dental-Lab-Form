@@ -609,7 +609,7 @@ function SettingsPanel({ data, onSaved, onError }: { data: CalendarData; onSaved
 
 // ---------- Credits ----------
 
-interface DoctorCredit { id: number; name: string; clinicName: string | null; country: string | null; balance: number; tier: 'member' | 'regular'; bookings: number }
+interface DoctorCredit { id: number; name: string; clinicName: string | null; country: string | null; balance: number; tier: 'member' | 'regular'; bookings: number; pendingOrders: number }
 interface LedgerRow { id: number; delta: number; reason: string; periodKey: string | null; note: string | null; createdAt: string }
 const REASONS: Record<string, string> = {
   member_monthly_grant: 'Monthly member credit', regular_quarterly_grant: 'Quarterly credit', paid_order_bonus: 'Paid orders bonus', booking: 'Booked',
@@ -622,6 +622,7 @@ function CreditsPanel() {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<DoctorCredit | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [perCredit, setPerCredit] = useState(2)
 
   const load = useCallback(async () => {
     const response = await fetch('/api/admin/consultations/credits', { cache: 'no-store' })
@@ -629,21 +630,23 @@ function CreditsPanel() {
     if (!response.ok) return setError(payload.error ?? 'Unable to load credits.')
     setDoctors(payload.doctors ?? [])
     setCanAdjust(Boolean(payload.canAdjust))
+    if (payload.paidOrdersPerCredit) setPerCredit(payload.paidOrdersPerCredit)
   }, [])
   useEffect(() => { void load() }, [load])
 
   const rows = doctors.filter((doctor) => `${doctor.name} ${doctor.clinicName ?? ''} ${doctor.country ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   return <section className="space-y-3">
     {error && <Notice tone="error">{error}</Notice>}
-    <p className="text-xs text-text-muted">Member tier (CRM tag Member / VIP / OEM / Distributor): 1 credit each month. Others: 1 credit each quarter. Unused credits expire on Dec 31.</p>
+    <p className="text-xs text-text-muted">Member tier (CRM tag Member / VIP / OEM / Distributor): 1 credit each month. Others: 1 credit each quarter. Every {perCredit} clear aligner orders paid in full (since launch) earn 1 extra credit. Unused credits and uncounted orders expire on Dec 31.</p>
     <input className={`${inputClass} sm:w-72`} placeholder="Search doctor, clinic, country" value={query} onChange={(event) => setQuery(event.target.value)} />
     <div className="overflow-x-auto rounded-card border border-border bg-surface">
       <table className="w-full min-w-[600px] text-sm">
-        <thead className="bg-bg text-left text-xs uppercase text-text-muted"><tr><th className="px-3 py-2">Doctor</th><th className="px-3 py-2">Tier</th><th className="px-3 py-2 text-right">Credits</th><th className="px-3 py-2 text-right">Consultations</th></tr></thead>
+        <thead className="bg-bg text-left text-xs uppercase text-text-muted"><tr><th className="px-3 py-2">Doctor</th><th className="px-3 py-2">Tier</th><th className="px-3 py-2 text-right">Credits</th><th className="px-3 py-2 text-right" title="Paid aligner orders not yet turned into a credit">Paid orders toward bonus</th><th className="px-3 py-2 text-right">Consultations</th></tr></thead>
         <tbody>{rows.map((doctor) => <tr key={doctor.id} onClick={() => setSelected(doctor)} className="cursor-pointer border-t border-border hover:bg-bg">
           <td className="px-3 py-2">{doctor.name}<span className="block text-xs text-text-muted">{[doctor.clinicName, doctor.country].filter(Boolean).join(' · ')}</span></td>
           <td className="px-3 py-2">{doctor.tier === 'member' ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Member</span> : <span className="text-xs text-text-muted">Regular</span>}</td>
           <td className="px-3 py-2 text-right font-semibold">{doctor.balance}</td>
+          <td className="px-3 py-2 text-right text-text-muted">{doctor.pendingOrders}/{perCredit}</td>
           <td className="px-3 py-2 text-right">{doctor.bookings}</td>
         </tr>)}</tbody>
       </table>

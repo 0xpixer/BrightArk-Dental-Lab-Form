@@ -679,6 +679,7 @@ export const consultationCreditLedger = pgTable('consultation_credit_ledger', {
   doctorIdx: index('consultation_credit_ledger_doctor_idx').on(table.doctorAccountId, table.createdAt),
   periodIdx: uniqueIndex('consultation_credit_ledger_period_idx').on(table.doctorAccountId, table.reason, table.periodKey)
     .where(sql`reason IN ('member_monthly_grant', 'regular_quarterly_grant', 'yearly_expire')`),
+  orderBonusIdx: uniqueIndex('consultation_credit_ledger_order_bonus_idx').on(table.periodKey).where(sql`reason = 'paid_order_bonus'`),
 }))
 
 /** Paid clear aligner orders counted toward bonus credits (phase 1b). */
@@ -689,7 +690,9 @@ export const consultationOrderCredits = pgTable('consultation_order_credits', {
   ledgerId: integer('ledger_id').references(() => consultationCreditLedger.id, { onDelete: 'set null' }),
   expiredAt: timestamp('expired_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-})
+}, (table) => ({
+  openIdx: index('consultation_order_credits_open_idx').on(table.doctorAccountId).where(sql`ledger_id IS NULL AND expired_at IS NULL`),
+}))
 
 /** One row per one-off email (e.g. credit expiry reminders) so cron reruns never resend it. */
 export const consultationNotices = pgTable('consultation_notices', {

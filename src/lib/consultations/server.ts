@@ -2,12 +2,13 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
 import {
   adminUsers, appSettings, consultantExceptions, consultants, consultantWeeklySlots, consultationBookings,
-  consultationCreditLedger, crmDoctors, idesignCases,
+  consultationCreditLedger, consultationOrderCredits, crmDoctors, idesignCases,
 } from '@/lib/db/schema'
+import { ALIGNER_CATEGORY } from '@/lib/finance/calc'
 import { isAdminRole } from '@/lib/admin/roles'
 import {
-  CONSULTATION_RULES_SETTING, bookingNumber, creditExpiryDate, creditTier, currentGrant, currentYear, isExpiryMonth,
-  nextGrantDate, parseConsultationRules, type ConsultationRules, type CreditTier,
+  CONSULTATION_LAUNCH_SETTING, CONSULTATION_RULES_SETTING, bookingNumber, creditExpiryDate, creditTier, currentGrant, currentYear, isExpiryMonth,
+  nextGrantDate, orderBonusProgress, parseConsultationRules, type ConsultationRules, type CreditTier,
 } from './rules'
 import { addDaysToDateString, dateInZone, generateSlots, isOfferedSlot, zonedTimeToUtc, type TimeRange } from './time'
 
@@ -153,6 +154,8 @@ export async function ensureCredits(doctorIds: number[] | 'all', now = new Date(
     WHERE ledger_id IS NULL AND expired_at IS NULL AND created_at < ${start.toISOString()}::timestamptz
       ${doctorIds === 'all' ? sql`` : sql`AND doctor_account_id IN (${sql.join(doctorIds.map((id) => sql`${id}`), sql`, `)})`}`)
 
+  await accrueOrderBonuses(doctorIds, now, rules)
+
   const memberTags = sql`lower(trim(c.account_type)) IN ('member', 'vip', 'oem', 'distributor')`
   for (const tier of ['member', 'regular'] as CreditTier[]) {
     const grant = currentGrant(tier, now, rules)
@@ -167,6 +170,68 @@ export async function ensureCredits(doctorIds: number[] | 'all', now = new Date(
   }
 }
 
+/** Launch day (in the period zone): only aligner orders paid on or after it count toward bonus credits. */
+async function launchDate(rules: ConsultationRules) {
+  const [row] = await getDb().select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, CONSULTATION_LAUNCH_SETTING))
+  const launch = row?.value ? new Date(row.value) : null
+  return launch && !Number.isNaN(launch.getTime()) ? dateInZone(launch, rules.periodTimezone) : null
+}
+
+/**
+ * Paid-order bonus: every N clear aligner orders paid in full (on or after launch, this calendar year) earn one
+ * credit. Orders are recorded once each; an order that is no longer Paid before it is redeemed drops out again.
+ * Each bonus names its orders in period_key, which a unique index guards, so concurrent runs never double-credit.
+ */
+async function accrueOrderBonuses(doctorIds: number[] | 'all', now: Date, rules: ConsultationRules) {
+  const launch = await launchDate(rules)
+  if (!launch || rules.paidOrdersPerCredit <= 0) return
+  const db = getDb()
+  const year = currentYear(now, rules)
+  const fromDate = launch > `${year}-01-01` ? launch : `${year}-01-01`
+  const ids = doctorIds === 'all' ? null : sql.join(doctorIds.map((id) => sql`${id}`), sql`, `)
+  const perCredit = rules.paidOrdersPerCredit
+
+  // Not redeemed yet and no longer a paid aligner order of this doctor (status changed, reassigned): drop it.
+  await db.execute(sql`
+    DELETE FROM consultation_order_credits oc USING idesign_orders o
+    WHERE oc.idesign_order_id = o.id AND oc.ledger_id IS NULL AND oc.expired_at IS NULL
+      AND (o.payment_status <> 'Paid' OR o.category <> ${ALIGNER_CATEGORY}::text OR o.doctor_account_id IS DISTINCT FROM oc.doctor_account_id)
+      ${ids ? sql`AND (oc.doctor_account_id IN (${ids}) OR o.doctor_account_id IN (${ids}))` : sql``}`)
+  await db.execute(sql`
+    INSERT INTO consultation_order_credits (idesign_order_id, doctor_account_id)
+    SELECT o.id, o.doctor_account_id FROM idesign_orders o
+    WHERE o.category = ${ALIGNER_CATEGORY}::text AND o.payment_status = 'Paid' AND o.doctor_account_id IS NOT NULL
+      AND o.payment_date >= ${fromDate}::date AND o.payment_date <= ${dateInZone(now, rules.periodTimezone)}::date
+      ${ids ? sql`AND o.doctor_account_id IN (${ids})` : sql``}
+    ON CONFLICT (idesign_order_id) DO NOTHING`)
+  await db.execute(sql`
+    WITH ranked AS (
+      SELECT oc.id, oc.doctor_account_id, row_number() OVER (PARTITION BY oc.doctor_account_id ORDER BY o.payment_date, oc.id) AS rn
+      FROM consultation_order_credits oc JOIN idesign_orders o ON o.id = oc.idesign_order_id
+      WHERE oc.ledger_id IS NULL AND oc.expired_at IS NULL ${ids ? sql`AND oc.doctor_account_id IN (${ids})` : sql``}
+    ), batches AS (
+      SELECT doctor_account_id, array_agg(id ORDER BY rn) AS ids
+      FROM ranked GROUP BY doctor_account_id, (rn - 1) / ${perCredit}::int
+      HAVING count(*) = ${perCredit}::int
+    ), inserted AS (
+      INSERT INTO consultation_credit_ledger (doctor_account_id, delta, reason, period_key, note)
+      SELECT doctor_account_id, 1, 'paid_order_bonus', 'orders:' || array_to_string(ids, ','), ${`${perCredit} paid clear aligner orders`}::text
+      FROM batches
+      ON CONFLICT DO NOTHING
+      RETURNING id, period_key
+    )
+    UPDATE consultation_order_credits oc SET ledger_id = inserted.id
+    FROM inserted
+    WHERE oc.id = ANY(string_to_array(substr(inserted.period_key, 8), ',')::int[]) AND oc.ledger_id IS NULL`)
+}
+
+/** Paid aligner orders counted this year that have not yet added up to a credit. */
+export async function pendingBonusOrders(doctorId: number) {
+  const [row] = await getDb().select({ count: sql<number>`count(*)::int` }).from(consultationOrderCredits)
+    .where(and(eq(consultationOrderCredits.doctorAccountId, doctorId), sql`${consultationOrderCredits.ledgerId} IS NULL`, sql`${consultationOrderCredits.expiredAt} IS NULL`))
+  return Number(row?.count ?? 0)
+}
+
 export async function creditBalance(doctorId: number) {
   const [row] = await getDb().select({ balance: sql<number>`COALESCE(SUM(${consultationCreditLedger.delta}), 0)::int` })
     .from(consultationCreditLedger).where(eq(consultationCreditLedger.doctorAccountId, doctorId))
@@ -179,10 +244,11 @@ export async function doctorTier(doctorId: number): Promise<CreditTier> {
 }
 
 export async function creditSummary(doctorId: number, rules: ConsultationRules, now = new Date()) {
-  const [balance, tier] = await Promise.all([creditBalance(doctorId), doctorTier(doctorId)])
+  const [balance, tier, pendingOrders] = await Promise.all([creditBalance(doctorId), doctorTier(doctorId), pendingBonusOrders(doctorId)])
   return {
     balance,
     tier,
+    orderBonus: { ...orderBonusProgress(pendingOrders, rules), pendingOrders },
     nextGrantDate: nextGrantDate(tier, now, rules),
     expiresOn: creditExpiryDate(now, rules),
     expiringSoon: balance > 0 && isExpiryMonth(now, rules),
@@ -373,12 +439,13 @@ export async function listDoctorCredits(doctorIds?: number[]) {
     SELECT u.id, COALESCE(NULLIF(trim(u.full_name), ''), u.username) AS name, u.clinic_name AS "clinicName", u.country,
       COALESCE((SELECT SUM(l.delta) FROM consultation_credit_ledger l WHERE l.doctor_account_id = u.id), 0)::int AS balance,
       EXISTS (SELECT 1 FROM crm_doctors c WHERE c.doctor_account_id = u.id AND lower(trim(c.account_type)) IN ('member', 'vip', 'oem', 'distributor')) AS member,
-      (SELECT count(*) FROM consultation_bookings b WHERE b.doctor_account_id = u.id AND b.status IN ('confirmed', 'completed'))::int AS bookings
+      (SELECT count(*) FROM consultation_bookings b WHERE b.doctor_account_id = u.id AND b.status IN ('confirmed', 'completed'))::int AS bookings,
+      (SELECT count(*) FROM consultation_order_credits oc WHERE oc.doctor_account_id = u.id AND oc.ledger_id IS NULL AND oc.expired_at IS NULL)::int AS "pendingOrders"
     FROM admin_users u
     WHERE u.role = 'doctor' AND u.is_active ${doctorIds ? sql`AND u.id IN (${sql.join(doctorIds.map((id) => sql`${id}`), sql`, `)})` : sql``}
     ORDER BY name`)
-  return (result.rows as Array<{ id: number; name: string; clinicName: string | null; country: string | null; balance: number; member: boolean; bookings: number }>)
-    .map((row) => ({ ...row, id: Number(row.id), balance: Number(row.balance), bookings: Number(row.bookings), tier: row.member ? 'member' as const : 'regular' as const }))
+  return (result.rows as Array<{ id: number; name: string; clinicName: string | null; country: string | null; balance: number; member: boolean; bookings: number; pendingOrders: number }>)
+    .map((row) => ({ ...row, id: Number(row.id), balance: Number(row.balance), bookings: Number(row.bookings), pendingOrders: Number(row.pendingOrders), tier: row.member ? 'member' as const : 'regular' as const }))
 }
 
 /** The doctor's own clear aligner cases, to link a consultation to. */

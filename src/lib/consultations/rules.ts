@@ -143,3 +143,10 @@ export function bookingNumber(now: Date, random: () => number = Math.random) {
   const suffix = Math.floor(random() * 36 ** 4).toString(36).toUpperCase().padStart(4, '0')
   return `CS${stamp}-${suffix}`
 }
+
+/** Where a doctor stands toward the next paid-order bonus credit. */
+export function orderBonusProgress(countedOrders: number, rules: ConsultationRules) {
+  const perCredit = Math.max(1, rules.paidOrdersPerCredit)
+  const towardNext = ((countedOrders % perCredit) + perCredit) % perCredit
+  return { perCredit, towardNext, ordersToNext: perCredit - towardNext }
+}

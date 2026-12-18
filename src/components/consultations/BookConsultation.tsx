@@ -9,7 +9,7 @@ import {
 } from './consultationUi'
 
 interface Consultant { id: number; name: string; title: string | null; bio: string | null; slotMinutes: number; timezone: string }
-interface Credits { balance: number; tier: 'member' | 'regular'; nextGrantDate: string; expiresOn: string; expiringSoon: boolean }
+interface Credits { balance: number; tier: 'member' | 'regular'; nextGrantDate: string; expiresOn: string; expiringSoon: boolean; orderBonus: { perCredit: number; towardNext: number; ordersToNext: number } }
 interface Booking {
   id: number; bookingNo: string; consultantId: number; consultantName: string; consultantTimezone: string; doctorName: string; clinicName: string | null
   caseId: number | null; caseOrderNo: string | null; casePatientName: string | null; topic: string; notes: string | null; attachmentUrls: string[]
@@ -141,6 +141,10 @@ export function BookConsultation() {
           <p>{data.credits.tier === 'member' ? 'Member: 1 credit every month' : '1 credit every quarter'}</p>
           <p>Next credit: {formatDay(`${data.credits.nextGrantDate}T12:00:00`)}</p>
           <p>Unused credits expire {formatDay(`${data.credits.expiresOn}T12:00:00`)}</p>
+          <p className="mt-1 flex items-center gap-1.5" title={`Every ${data.credits.orderBonus.perCredit} clear aligner orders paid in full earn 1 extra credit`}>
+            <span className="flex gap-0.5">{Array.from({ length: data.credits.orderBonus.perCredit }, (_, i) => <span key={i} className={`h-1.5 w-3 rounded-full ${i < data.credits.orderBonus.towardNext ? 'bg-primary' : 'bg-border'}`} />)}</span>
+            <span>+1 credit every {data.credits.orderBonus.perCredit} paid aligner orders · {data.credits.orderBonus.towardNext}/{data.credits.orderBonus.perCredit}</span>
+          </p>
         </div>
       </div>
     </header>
@@ -148,7 +152,7 @@ export function BookConsultation() {
     {data.credits.expiringSoon && <Notice tone="warning">You have {data.credits.balance} unused credit{data.credits.balance === 1 ? '' : 's'} that expire on {formatDay(`${data.credits.expiresOn}T12:00:00`)}. Book now — you can also pick a date in January.</Notice>}
     {message && <Notice tone={message.tone}>{message.text}</Notice>}
     {rescheduling && <Notice tone="info"><div className="flex flex-wrap items-center justify-between gap-2"><span>Rescheduling <b>{formatDateTime(rescheduling.startsAt, timeZone)}</b> — pick a new time below.</span><button type="button" className={buttonClass.secondary} onClick={() => setRescheduling(null)}>Stop rescheduling</button></div></Notice>}
-    {!canBook && <Notice tone="info">You have no credits right now. Your next credit arrives on {formatDay(`${data.credits.nextGrantDate}T12:00:00`)}.</Notice>}
+    {!canBook && <Notice tone="info">You have no credits right now. Your next credit arrives on {formatDay(`${data.credits.nextGrantDate}T12:00:00`)}, or sooner: {data.credits.orderBonus.ordersToNext} more paid aligner order{data.credits.orderBonus.ordersToNext === 1 ? '' : 's'} earn{data.credits.orderBonus.ordersToNext === 1 ? 's' : ''} you an extra credit.</Notice>}
 
     {data.consultants.length === 0 ? <Notice tone="info">Consultations are not open for booking yet.</Notice> : <>
       {/* The consultant picker only appears once there is more than one in-house doctor. */}

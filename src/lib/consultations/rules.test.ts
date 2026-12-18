@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_CONSULTATION_RULES as rules, bookingNumber, creditExpiryDate, creditTier, currentGrant, doctorCancelError,
-  doctorCancelRefunds, doctorRescheduleError, expiryReminderDue, isExpiryMonth, nextGrantDate, parseConsultationRules,
+  doctorCancelRefunds, doctorRescheduleError, expiryReminderDue, isExpiryMonth, nextGrantDate, orderBonusProgress, parseConsultationRules,
 } from './rules'
 
 test('Member, VIP, OEM and Distributor tags earn the member tier', () => {
@@ -60,4 +60,11 @@ test('stored rules override defaults and ignore bad values', () => {
 
 test('booking numbers carry the date', () => {
   assert.equal(bookingNumber(new Date('2027-01-05T00:00:00Z'), () => 0), 'CS270105-0000')
+})
+
+test('orderBonusProgress counts toward the next paid-order credit', () => {
+  assert.deepEqual(orderBonusProgress(0, rules), { perCredit: 2, towardNext: 0, ordersToNext: 2 })
+  assert.deepEqual(orderBonusProgress(1, rules), { perCredit: 2, towardNext: 1, ordersToNext: 1 })
+  assert.deepEqual(orderBonusProgress(3, { ...rules, paidOrdersPerCredit: 3 }), { perCredit: 3, towardNext: 0, ordersToNext: 3 })
+  assert.equal(orderBonusProgress(1, { ...rules, paidOrdersPerCredit: 0 }).perCredit, 1)
 })
