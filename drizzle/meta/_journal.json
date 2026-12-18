@@ -379,6 +379,13 @@
       "when": 1796173916195,
       "tag": "0053_academy_plan_modification_section",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796173917195,
+      "tag": "0054_consultations",
+      "breakpoints": true
     }
   ]
 }

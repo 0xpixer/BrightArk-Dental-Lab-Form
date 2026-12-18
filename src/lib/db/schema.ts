@@ -590,3 +590,116 @@ export const academyEvents = pgTable('academy_events', {
 
 export type AcademyArticle = typeof academyArticles.$inferSelect
 export type AcademyEvent = typeof academyEvents.$inferSelect
+
+/** In-house doctors that portal doctors can book a 1-on-1 consultation with. */
+export const consultants = pgTable('consultants', {
+  id: serial('id').primaryKey(),
+  accountId: integer('account_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull().unique(),
+  displayTitle: text('display_title'),
+  bio: text('bio'),
+  /** IANA zone the weekly slots and exceptions are written in. */
+  timezone: text('timezone').default('Asia/Shanghai').notNull(),
+  slotMinutes: integer('slot_minutes').default(30).notNull(),
+  defaultMeetingUrl: text('default_meeting_url'),
+  isActive: boolean('is_active').default(true).notNull(),
+  position: integer('position').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+})
+
+/** Weekly recurring bookable hours, wall-clock times ("HH:MM") in the consultant's timezone. */
+export const consultantWeeklySlots = pgTable('consultant_weekly_slots', {
+  id: serial('id').primaryKey(),
+  consultantId: integer('consultant_id').references(() => consultants.id, { onDelete: 'cascade' }).notNull(),
+  /** 0 = Sunday … 6 = Saturday. */
+  weekday: integer('weekday').notNull(),
+  startTime: text('start_time').notNull(),
+  endTime: text('end_time').notNull(),
+}, (table) => ({
+  consultantIdx: index('consultant_weekly_slots_consultant_idx').on(table.consultantId),
+}))
+
+/** One-day changes: 'blocked' removes hours (whole day when no times), 'extra' adds hours. */
+export const consultantExceptions = pgTable('consultant_exceptions', {
+  id: serial('id').primaryKey(),
+  consultantId: integer('consultant_id').references(() => consultants.id, { onDelete: 'cascade' }).notNull(),
+  date: date('date', { mode: 'string' }).notNull(),
+  startTime: text('start_time'),
+  endTime: text('end_time'),
+  kind: text('kind').notNull(),
+  note: text('note'),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  consultantDateIdx: index('consultant_exceptions_consultant_date_idx').on(table.consultantId, table.date),
+}))
+
+export const consultationBookings = pgTable('consultation_bookings', {
+  id: serial('id').primaryKey(),
+  bookingNo: text('booking_no').notNull().unique(),
+  consultantId: integer('consultant_id').references(() => consultants.id, { onDelete: 'restrict' }).notNull(),
+  doctorAccountId: integer('doctor_account_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
+  bookedByAccountId: integer('booked_by_account_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  caseId: integer('case_id').references(() => idesignCases.id, { onDelete: 'set null' }),
+  topic: text('topic').notNull(),
+  notes: text('notes'),
+  attachmentUrls: jsonb('attachment_urls').notNull().default([]),
+  startsAt: timestamp('starts_at', { withTimezone: true, mode: 'date' }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true, mode: 'date' }).notNull(),
+  doctorTimezone: text('doctor_timezone'),
+  status: text('status').default('confirmed').notNull(),
+  /** Overrides the consultant's default meeting link for this booking. */
+  meetingUrl: text('meeting_url'),
+  rescheduleCount: integer('reschedule_count').default(0).notNull(),
+  reminder24hSentAt: timestamp('reminder_24h_sent_at', { withTimezone: true, mode: 'date' }),
+  reminder1hSentAt: timestamp('reminder_1h_sent_at', { withTimezone: true, mode: 'date' }),
+  cancelledBy: integer('cancelled_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  cancelReason: text('cancel_reason'),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true, mode: 'date' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  consultantStartIdx: index('consultation_bookings_consultant_start_idx').on(table.consultantId, table.startsAt),
+  doctorStartIdx: index('consultation_bookings_doctor_start_idx').on(table.doctorAccountId, table.startsAt),
+}))
+
+/** Credit ledger: a doctor's balance is SUM(delta). Grants and yearly expiry are unique per period. */
+export const consultationCreditLedger = pgTable('consultation_credit_ledger', {
+  id: serial('id').primaryKey(),
+  doctorAccountId: integer('doctor_account_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
+  delta: integer('delta').notNull(),
+  reason: text('reason').notNull(),
+  periodKey: text('period_key'),
+  bookingId: integer('booking_id').references(() => consultationBookings.id, { onDelete: 'set null' }),
+  sourceOrderIds: jsonb('source_order_ids').notNull().default([]),
+  note: text('note'),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  doctorIdx: index('consultation_credit_ledger_doctor_idx').on(table.doctorAccountId, table.createdAt),
+  periodIdx: uniqueIndex('consultation_credit_ledger_period_idx').on(table.doctorAccountId, table.reason, table.periodKey)
+    .where(sql`reason IN ('member_monthly_grant', 'regular_quarterly_grant', 'yearly_expire')`),
+}))
+
+/** Paid clear aligner orders counted toward bonus credits (phase 1b). */
+export const consultationOrderCredits = pgTable('consultation_order_credits', {
+  id: serial('id').primaryKey(),
+  idesignOrderId: integer('idesign_order_id').references(() => idesignOrders.id, { onDelete: 'cascade' }).notNull().unique(),
+  doctorAccountId: integer('doctor_account_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
+  ledgerId: integer('ledger_id').references(() => consultationCreditLedger.id, { onDelete: 'set null' }),
+  expiredAt: timestamp('expired_at', { withTimezone: true, mode: 'date' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+})
+
+/** One row per one-off email (e.g. credit expiry reminders) so cron reruns never resend it. */
+export const consultationNotices = pgTable('consultation_notices', {
+  id: serial('id').primaryKey(),
+  doctorAccountId: integer('doctor_account_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
+  noticeKey: text('notice_key').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  doctorKeyIdx: uniqueIndex('consultation_notices_doctor_key_idx').on(table.doctorAccountId, table.noticeKey),
+}))
+
+export type Consultant = typeof consultants.$inferSelect
+export type ConsultationBooking = typeof consultationBookings.$inferSelect

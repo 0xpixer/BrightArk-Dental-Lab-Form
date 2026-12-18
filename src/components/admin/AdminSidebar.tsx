@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { BookOpen, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
+import { BookOpen, CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, DoorOpen, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
 import { formatAdminRole } from '@/lib/admin/roles'
 import { canViewCrm } from '@/lib/crm/crm'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
@@ -18,7 +18,7 @@ import { SidebarModule } from '@/components/sidebar/SidebarModule'
 import { InstallAppButton } from '@/components/installApp/InstallAppButton'
 import { MobileDrawerBackdrop, MobileDrawerClose, MobileTopBar, sidebarAsideClass, useMobileDrawer } from '@/components/sidebar/MobileNav'
 
-interface AdminSidebarProps { username: string; role: string }
+interface AdminSidebarProps { username: string; role: string; isConsultant?: boolean }
 
 interface NavItem { href: string; label: string; icon: IconNode; hoverIcon: IconNode; roles?: string[]; external?: boolean }
 interface NavModule { id: string; label: string; icon: IconNode; hoverIcon: IconNode; roles: string[]; items: NavItem[] }
@@ -41,7 +41,7 @@ const MODULES: NavModule[] = [
   ] },
 ]
 
-export function AdminSidebar({ username, role }: AdminSidebarProps) {
+export function AdminSidebar({ username, role, isConsultant = false }: AdminSidebarProps) {
   const pathname = usePathname()
   const { collapsed, toggleCollapsed } = useSidebarCollapse()
   const showLabels = !collapsed
@@ -87,6 +87,7 @@ export function AdminSidebar({ username, role }: AdminSidebarProps) {
         ]
       })}
       <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
+      {(isConsultant || ['admin', 'superadmin', 'sales', 'sales_director'].includes(role)) && <NavLink href="/admin/consultations" label="Consultations" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/admin/consultations')} showLabels={showLabels} />}
       <NavLink href="/admin/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/admin/faq')} showLabels={showLabels} />
       <div className="pt-2"><p className={`px-3 pb-1 text-[10px] font-semibold uppercase text-text-muted ${showLabels ? '' : 'md:hidden'}`}>Account</p>{!showLabels && <div className="mx-2 mb-2 hidden border-t border-border md:block" />}
         <NavLink href="/admin/profile" label="My Profile" icon={UserCircle} hoverIcon={UserRoundCog} active={pathname.startsWith('/admin/profile')} showLabels={showLabels} />

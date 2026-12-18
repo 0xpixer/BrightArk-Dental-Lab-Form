@@ -49,6 +49,18 @@ export async function notifyLarkOfOrder(order: LarkOrder, options: LarkDeliveryO
   }
 }
 
+/** Posts plain text to a Lark custom bot. Never throws; returns whether Lark accepted it. */
+export async function sendLarkText(webhookUrl: string | undefined, text: string, options: { secret?: string; fetcher?: typeof fetch; reportError?: (message: string) => void } = {}) {
+  if (!webhookUrl) return false
+  try {
+    await postLarkText(webhookUrl, text, options.fetcher ?? fetch, options.secret?.trim() || undefined)
+    return true
+  } catch (error) {
+    ;(options.reportError ?? console.error)(`Lark notification failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+    return false
+  }
+}
+
 /** Lark custom-bot signature: base64(HMAC-SHA256(key = `${timestamp}\n${secret}`, message = '')). */
 export function signLarkWebhook(secret: string, timestamp: number) {
   return createHmac('sha256', `${timestamp}\n${secret}`).update('').digest('base64')

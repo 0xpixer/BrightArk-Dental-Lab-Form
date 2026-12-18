@@ -6,7 +6,9 @@ export function appLink(path: string) {
   return appUrl ? `${appUrl}${path}` : null
 }
 
-export async function sendTransactionalEmail({ to, subject, text }: { to: string; subject: string; text: string }) {
+export interface EmailAttachment { filename: string; content: string; contentType?: string }
+
+export async function sendTransactionalEmail({ to, subject, text, attachments }: { to: string; subject: string; text: string; attachments?: EmailAttachment[] }) {
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
   if (!apiKey || !from) return false
@@ -14,7 +16,11 @@ export async function sendTransactionalEmail({ to, subject, text }: { to: string
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, text }),
+      body: JSON.stringify({
+        from, to: [to], subject, text,
+        // Resend takes base64 file content.
+        ...(attachments?.length ? { attachments: attachments.map((file) => ({ filename: file.filename, content: Buffer.from(file.content).toString('base64'), ...(file.contentType ? { content_type: file.contentType } : {}) })) } : {}),
+      }),
       signal: AbortSignal.timeout(10000),
     })
     return response.ok
