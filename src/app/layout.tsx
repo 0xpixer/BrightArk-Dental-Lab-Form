@@ -3,7 +3,7 @@ import { Noto_Sans } from 'next/font/google'
 import './globals.css'
 
 const notoSans = Noto_Sans({
-  subsets: ['latin'],
+  subsets: ['latin', 'vietnamese'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-noto-sans',
 })

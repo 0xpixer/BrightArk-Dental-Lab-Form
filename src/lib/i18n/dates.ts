@@ -24,6 +24,8 @@ export function localizeDateLabel(t: Translate, label: string): string {
   const [, field, name] = /^(Country|Sales|Doctor|Category): (.+)$/.exec(label) ?? []
   if (field) return `${t(field)}: ${field === 'Category' ? t(name) : name}`
   if (!/\d/.test(label) && !MONTH_PATTERN.test(label)) return t(label)
-  const format = new Intl.DateTimeFormat(intlLocale(t.locale), { month: 'short', timeZone: 'UTC' })
-  return label.replace(new RegExp(MONTH_PATTERN, 'g'), (name) => format.format(new Date(Date.UTC(2024, ENGLISH_MONTHS.indexOf(name.slice(0, 3)), 1))))
+  // The month as it reads inside a date: Vietnamese writes "thg 12" there but "Tháng 12" on its own.
+  const format = new Intl.DateTimeFormat(intlLocale(t.locale), { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const month = (date: Date) => format.formatToParts(date).find((part) => part.type === 'month')!.value
+  return label.replace(new RegExp(MONTH_PATTERN, 'g'), (name) => month(new Date(Date.UTC(2024, ENGLISH_MONTHS.indexOf(name.slice(0, 3)), 1))))
 }

@@ -1,11 +1,12 @@
 import type { Locale } from '@/lib/i18n/locales'
 import { FAQ, type FaqCategory } from './faq'
 import { FAQ_ID } from './faq.id'
+import { FAQ_VI } from './faq.vi'
 
 /** One translated entry per English question, in the same order. */
 export type FaqTranslation = Record<string, { title: string; items: Array<{ q: string; a: string }> }>
 
-const TRANSLATIONS: Partial<Record<Locale, FaqTranslation>> = { id: FAQ_ID }
+const TRANSLATIONS: Partial<Record<Locale, FaqTranslation>> = { id: FAQ_ID, vi: FAQ_VI }
 
 /** The FAQ in one language; ids and Academy links stay those of the English list, missing entries stay English. */
 export function faqForLocale(locale: Locale): FaqCategory[] {

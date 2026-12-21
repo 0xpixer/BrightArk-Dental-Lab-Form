@@ -334,10 +334,17 @@ Upload everything with the case through the Order Portal.` },
 
 const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'are', 'to', 'do', 'does', 'i', 'my', 'of', 'for', 'in', 'on', 'and', 'or', 'can', 'what', 'how', 'when', 'why', 'which', 'should', 'with', 'it',
   // Indonesian
-  'apa', 'apakah', 'itu', 'saja', 'bagaimana', 'cara', 'berapa', 'kapan', 'mengapa', 'saya', 'untuk', 'dan', 'atau', 'di', 'yang', 'dengan', 'pada', 'saat', 'dari', 'ke'])
+  'apa', 'apakah', 'itu', 'saja', 'bagaimana', 'cara', 'berapa', 'kapan', 'mengapa', 'saya', 'untuk', 'dan', 'atau', 'di', 'yang', 'dengan', 'pada', 'saat', 'dari', 'ke',
+  // Vietnamese, without tone marks
+  'la', 'gi', 'lam', 'nao', 'sao', 'vi', 'tai', 'co', 'khong', 'cho', 'va', 'cua', 'toi', 'khi', 'bao', 'nhieu', 'nhung', 'cac', 'nhu', 'duoc', 'de', 'voi', 'trong', 'mot', 'nen'])
+
+/** Lower-cased text without accents or tone marks: "Răng" becomes "rang". */
+export function foldText(text: string): string {
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
+}
 
 export function normalizeFaqText(text: string): string {
-  return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return foldText(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 /** Edit distance, capped: returns max + 1 as soon as the distance must exceed max. */

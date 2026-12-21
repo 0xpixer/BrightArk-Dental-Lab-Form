@@ -5,6 +5,11 @@
   .text-secondary {
     color: #171717;
   }
+
+  /* Vietnamese capitalises only the first word of a label; its dictionary already does. */
+  :lang(vi) .capitalize {
+    text-transform: none;
+  }
 }
 
 @layer base {

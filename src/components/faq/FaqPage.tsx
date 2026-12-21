@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ChevronDown, Search, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
-import { FAQ, faqQueryTerms, searchFaq, type FaqCategory, type FaqItem } from '@/lib/faq/faq'
+import { FAQ, faqQueryTerms, foldText, searchFaq, type FaqCategory, type FaqItem } from '@/lib/faq/faq'
 import { useT } from '@/lib/i18n/client'
 
 /** FAQ with fuzzy search, category filter and accordion answers. Shared by /portal/faq and /admin/faq. */
@@ -93,5 +93,10 @@ function highlight(text: string, terms: string[]): ReactNode {
   const usable = terms.filter((t) => t.length >= 2)
   if (!usable.length) return text
   const pattern = new RegExp(`(${usable.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')
-  return text.split(pattern).map((part, i) => i % 2 ? <mark key={i} className="rounded bg-primary/15 px-0.5 text-text">{part}</mark> : <Fragment key={i}>{part}</Fragment>)
+  // Matched without accents, like the search, then cut from the original text. Composed letters fold one to one.
+  const original = Array.from(text.normalize('NFC'))
+  const folded = original.map((letter) => { const plain = foldText(letter); return plain.length === 1 ? plain : letter }).join('')
+  let position = 0
+  const parts = folded.split(pattern).map((part) => original.slice(position, position += Array.from(part).length).join(''))
+  return parts.map((part, i) => i % 2 ? <mark key={i} className="rounded bg-primary/15 px-0.5 text-text">{part}</mark> : <Fragment key={i}>{part}</Fragment>)
 }

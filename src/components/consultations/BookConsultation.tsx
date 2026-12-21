@@ -166,7 +166,7 @@ export function BookConsultation() {
         <div className="min-w-0 rounded-card border border-border bg-surface p-3 sm:p-4">
           <div className="mb-3 flex items-center justify-between">
             <button type="button" className={buttonClass.secondary} onClick={() => setMonth(addMonths(month, -1))} disabled={monthStart(new Date()).getTime() >= month.getTime()} aria-label={t('Previous month')}>‹</button>
-            <h2 className="text-sm font-semibold text-text">{month.toLocaleDateString(dateLocale(t, 'en-GB'), { month: 'long', year: 'numeric' })}</h2>
+            <h2 className="text-sm font-semibold text-text first-letter:uppercase">{month.toLocaleDateString(dateLocale(t, 'en-GB'), { month: 'long', year: 'numeric' })}</h2>
             <button type="button" className={buttonClass.secondary} onClick={() => setMonth(addMonths(month, 1))} disabled={localDateKey(addMonths(month, 1)) > lastBookable} aria-label={t('Next month')}>›</button>
           </div>
 

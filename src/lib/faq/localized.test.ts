@@ -2,14 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { FAQ, searchFaq } from './faq'
 import { FAQ_ID } from './faq.id'
+import { FAQ_VI } from './faq.vi'
 import { faqForLocale } from './localized'
 
 const numbers = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, '')).sort()
 
-test('the Indonesian FAQ answers every English question in the same order', () => {
-  assert.deepEqual(Object.keys(FAQ_ID), FAQ.map((category) => category.id))
+for (const [language, faq] of Object.entries({ Indonesian: FAQ_ID, Vietnamese: FAQ_VI })) test(`the ${language} FAQ answers every English question in the same order`, () => {
+  assert.deepEqual(Object.keys(faq), FAQ.map((category) => category.id))
   for (const category of FAQ) {
-    const translated = FAQ_ID[category.id].items
+    const translated = faq[category.id].items
     assert.equal(translated.length, category.items.length, category.id)
     category.items.forEach((item, index) => {
       const { q, a } = translated[index]
@@ -20,7 +21,7 @@ test('the Indonesian FAQ answers every English question in the same order', () =
       if (!/9 p\.m\./.test(item.a)) assert.deepEqual(numbers(a), numbers(item.a), q)
     })
   }
-  const questions = Object.values(FAQ_ID).flatMap((category) => category.items.map((item) => item.q))
+  const questions = Object.values(faq).flatMap((category) => category.items.map((item) => item.q))
   assert.equal(new Set(questions).size, questions.length)
 })
 
@@ -30,4 +31,12 @@ test('localised questions keep their Academy links and are found in both languag
   assert.equal(searchFaq('bagaimana cara membersihkan aligner', faq)[0].q, 'Bagaimana cara membersihkan clear aligner?')
   assert.ok(searchFaq('crowding', faq).length > 0)
   assert.equal(faqForLocale('en'), FAQ)
+})
+
+test('Vietnamese questions are found with and without tone marks', () => {
+  const faq = faqForLocale('vi')
+  assert.equal(searchFaq('Làm sạch khay niềng', faq)[0].q, 'Làm sạch khay niềng trong suốt như thế nào?')
+  assert.equal(searchFaq('lam sach khay nieng', faq)[0].q, 'Làm sạch khay niềng trong suốt như thế nào?')
+  assert.equal(searchFaq('đĩa ipr', faq)[0].q, 'Đĩa IPR gắn tay khoan dùng để làm gì?')
+  assert.ok(searchFaq('crowding', faq).length > 0)
 })

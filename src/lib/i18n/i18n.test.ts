@@ -3,6 +3,7 @@ import test from 'node:test'
 import { translateActivity } from './activity'
 import { localizeDateLabel } from './dates'
 import { ID } from './id'
+import { VI } from './vi'
 import { parseLocale } from './locales'
 import { createTranslate, english } from './translate'
 
@@ -15,8 +16,8 @@ test('translates, fills placeholders and falls back to English', () => {
   assert.equal(english('Patient: {patientName}', { patientName: 'Ana' }), 'Patient: Ana')
 })
 
-test('Indonesian strings use only placeholders of their English text; only plural endings may be dropped', () => {
-  for (const [source, translated] of Object.entries(ID)) {
+for (const [language, dictionary] of Object.entries({ Indonesian: ID, Vietnamese: VI })) test(`${language} strings use only placeholders of their English text; only plural endings may be dropped`, () => {
+  for (const [source, translated] of Object.entries(dictionary)) {
     assert.ok(translated.trim(), source)
     const from = placeholders(source)
     const to = placeholders(translated)
@@ -43,4 +44,14 @@ test('only supported languages are accepted', () => {
   assert.equal(parseLocale('id'), 'id')
   assert.equal(parseLocale('xx'), null)
   assert.equal(parseLocale(undefined), null)
+})
+
+test('every language translates the same text', () => {
+  assert.deepEqual(Object.keys(VI).sort(), Object.keys(ID).sort())
+})
+
+test('Vietnamese dates use the short month', () => {
+  const vi = createTranslate('vi', VI)
+  assert.equal(localizeDateLabel(vi, 'This month (Dec 2026)'), 'Tháng này (thg 12 2026)')
+  assert.equal(translateActivity(vi, 'Status changed from Lab Designing to Shipped'), 'Trạng thái đổi từ Labo đang thiết kế sang Đã gửi hàng')
 })

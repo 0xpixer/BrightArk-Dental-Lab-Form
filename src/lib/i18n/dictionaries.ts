@@ -1,5 +1,6 @@
 import type { Locale } from './locales'
 import type { Dictionary } from './translate'
 import { ID } from './id'
+import { VI } from './vi'
 
-export const DICTIONARIES: Record<Locale, Dictionary> = { en: {}, id: ID }
+export const DICTIONARIES: Record<Locale, Dictionary> = { en: {}, id: ID, vi: VI }
