@@ -96,6 +96,7 @@ export const VI: Dictionary = {
   'Book a Consultation': 'Đặt lịch tư vấn',
   'FAQ': 'FAQ',
   '3D Dental Anatomy': 'Giải phẫu răng 3D',
+  'Learning & Support': 'Học tập & Hỗ trợ',
   'BrightArk Website': 'Trang web BrightArk',
   '{displayName} · My Profile': '{displayName} · Hồ sơ của tôi',
   // portal/DoctorOrderDetail.tsx

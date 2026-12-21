@@ -11,6 +11,7 @@ import { AcademyNav } from '@/components/academy/AcademyNav'
 import { ClearAlignerActiveIcon, ClearAlignerIcon, OcclusalPositionerActiveIcon, OcclusalPositionerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
+import { SidebarGroup } from '@/components/sidebar/SidebarGroup'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
 import { InstallAppButton } from '@/components/installApp/InstallAppButton'
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour'
@@ -49,16 +50,28 @@ export function PortalSidebar({ userId, username, displayName: name, role, finan
     <MobileDrawerBackdrop open={drawer.open} onClose={() => drawer.setOpen(false)} />
     <aside className={sidebarAsideClass(drawer.open, collapsed)} aria-label={t('Main navigation')}>
     <div className="flex h-16 items-center justify-between border-b border-border px-3"><div className={`flex min-w-0 items-center ${showLabels ? 'md:gap-2' : ''}`}><Image src="/Logo-SVG.svg" alt={t('BrightArk')} width={150} height={40} className={`h-10 w-auto ${showLabels ? '' : 'md:hidden'}`} /></div><MobileDrawerClose onClose={() => drawer.setOpen(false)} /><button type="button" onClick={toggleCollapsed} className={`hidden h-8 w-8 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:grid ${collapsed ? 'mx-auto' : ''}`} aria-label={collapsed ? t('Expand navigation') : t('Collapse navigation')} title={collapsed ? t('Expand navigation') : t('Collapse navigation')} aria-expanded={!collapsed}><MorphIcon icon={collapsed ? PanelLeftOpen : PanelLeftClose} className="h-4 w-4" /></button></div>
-    <nav className="flex-1 space-y-2 overflow-y-auto p-2">
-      <NavLink tour="overview" href="/portal/overview" label={t('Overview')} icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
-      {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <div key={module.id} data-tour={module.id === 'idesign' ? 'aligners' : module.id === 'dental' ? 'dental' : undefined}><SidebarModule id={module.id} label={t(module.label)} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items.map((item) => ({ ...item, label: t(item.label) }))} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} /></div>; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink tour="finance" key="finance" href="/portal/finance" label={t('Finance')} icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
-      <AcademyNav basePath="/portal/academy" pathname={pathname} collapsed={collapsed} />
-      <NavLink tour="consultations" href="/portal/consultations" label={t('Book a Consultation')} icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/portal/consultations')} showLabels={showLabels} />
-      <NavLink href="/portal/faq" label={t('FAQ')} icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/portal/faq')} showLabels={showLabels} />
+    <nav className={`flex-1 overflow-y-auto p-2 ${showLabels ? 'space-y-4' : 'space-y-4 md:space-y-3'}`}>
+      <SidebarGroup collapsed={collapsed}>
+        <NavLink tour="overview" href="/portal/overview" label={t('Overview')} icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
+      </SidebarGroup>
+      <SidebarGroup label={t('Orders')} tone="block" collapsed={collapsed}>
+        {MODULES.map((module) => {
+          const open = openModule === module.id
+          return <div key={module.id} data-tour={module.id === 'idesign' ? 'aligners' : module.id === 'dental' ? 'dental' : undefined}><SidebarModule id={module.id} label={t(module.label)} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items.map((item) => ({ ...item, label: t(item.label) }))} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} onBlock /></div>
+        })}
+      </SidebarGroup>
+      <SidebarGroup collapsed={collapsed}>
+        {financeVisible && <NavLink tour="finance" href="/portal/finance" label={t('Finance')} icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />}
+      </SidebarGroup>
+      <SidebarGroup label={t('Learning & Support')} collapsed={collapsed}>
+        <AcademyNav basePath="/portal/academy" pathname={pathname} collapsed={collapsed} />
+        <NavLink href="/portal/dental-anatomy" label={t('3D Dental Anatomy')} icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/portal/dental-anatomy')} showLabels={showLabels} />
+        <NavLink tour="consultations" href="/portal/consultations" label={t('Book a Consultation')} icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/portal/consultations')} showLabels={showLabels} />
+        <NavLink href="/portal/faq" label={t('FAQ')} icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/portal/faq')} showLabels={showLabels} />
+      </SidebarGroup>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
     </nav>
     <div className="border-t border-border p-2">
-      <NavLink href="/portal/dental-anatomy" label={t('3D Dental Anatomy')} icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/portal/dental-anatomy')} showLabels={showLabels} />
       <InstallAppButton showLabels={showLabels} />
       <a href="https://www.thebrightark.com" target="_blank" rel="noreferrer" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title={t('BrightArk Website')}><MorphIcon icon={Globe2} hoverIcon={ExternalLink} className="h-4 w-4" /><span className={showLabels ? '' : 'md:hidden'}>{t('BrightArk Website')}</span></a>
       <Link href="/portal/profile" title={t('{displayName} · My Profile', { displayName })} aria-current={profileActive ? 'page' : undefined} className={`mt-1 flex w-full items-center gap-3 rounded-card px-3 py-2 transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${profileActive ? 'bg-primary text-white' : 'text-text hover:bg-bg'}`}><MorphIcon icon={UserCircle} hoverIcon={UserRoundCog} className="h-[18px] w-[18px] shrink-0" /><span className={`min-w-0 ${showLabels ? '' : 'md:hidden'}`}><span className="block truncate text-sm font-medium">{displayName}</span><span className={`block text-xs capitalize ${profileActive ? 'text-white/80' : 'text-text-muted'}`}>{t(role.replace('_', ' '))}</span></span></Link>

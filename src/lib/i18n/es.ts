@@ -95,6 +95,7 @@ export const ES: Dictionary = {
   'Book a Consultation': 'Reservar una consulta',
   'FAQ': 'Preguntas frecuentes',
   '3D Dental Anatomy': 'Anatomía dental 3D',
+  'Learning & Support': 'Formación y soporte',
   'BrightArk Website': 'Sitio web de BrightArk',
   '{displayName} · My Profile': '{displayName} · Mi perfil',
   // portal/DoctorOrderDetail.tsx

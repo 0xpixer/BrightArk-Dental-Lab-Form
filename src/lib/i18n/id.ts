@@ -96,6 +96,7 @@ export const ID: Dictionary = {
   'Book a Consultation': 'Jadwalkan Konsultasi',
   'FAQ': 'FAQ',
   '3D Dental Anatomy': 'Anatomi Gigi 3D',
+  'Learning & Support': 'Belajar & Bantuan',
   'BrightArk Website': 'Situs Web BrightArk',
   '{displayName} · My Profile': '{displayName} · Profil Saya',
   // portal/DoctorOrderDetail.tsx

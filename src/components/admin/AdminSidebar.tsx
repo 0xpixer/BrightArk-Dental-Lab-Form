@@ -13,6 +13,7 @@ import { AcademyNav } from '@/components/academy/AcademyNav'
 import { ClearAlignerActiveIcon, ClearAlignerIcon, OcclusalPositionerActiveIcon, OcclusalPositionerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
+import { SidebarGroup } from '@/components/sidebar/SidebarGroup'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
 import { InstallAppButton } from '@/components/installApp/InstallAppButton'
 import { MobileDrawerBackdrop, MobileDrawerClose, MobileTopBar, sidebarAsideClass, useMobileDrawer } from '@/components/sidebar/MobileNav'
@@ -56,6 +57,26 @@ export function AdminSidebar({ username, displayName: name, role, isConsultant =
 
   useEffect(() => { if (activeModule) setOpenModule(activeModule) }, [activeModule])
 
+  const visibleModules = MODULES.filter((module) => module.roles.includes(role))
+  const seesDental = visibleModules.some((module) => module.id === 'dental')
+  const renderModule = (module: NavModule, onBlock: boolean) => {
+    const open = openModule === module.id
+    return <SidebarModule
+      key={module.id}
+      id={module.id}
+      label={module.label}
+      icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />}
+      items={module.items.filter((item) => !item.roles || item.roles.includes(role))}
+      open={open}
+      onToggle={() => setOpenModule(open ? null : module.id)}
+      active={activeModule === module.id}
+      collapsed={collapsed}
+      isItemActive={(href) => isActive(pathname, href)}
+      pathname={pathname}
+      onBlock={onBlock}
+    />
+  }
+
   return <>
     <MobileTopBar open={drawer.open} onOpen={() => drawer.setOpen(true)} />
     <MobileDrawerBackdrop open={drawer.open} onClose={() => drawer.setOpen(false)} />
@@ -65,40 +86,31 @@ export function AdminSidebar({ username, displayName: name, role, isConsultant =
       <button type="button" onClick={toggleCollapsed} className={`hidden h-8 w-8 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:grid ${collapsed ? 'mx-auto' : ''}`} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed}><MorphIcon icon={collapsed ? PanelLeftOpen : PanelLeftClose} className="h-4 w-4" /></button>
     </div>
 
-    <nav className="flex-1 space-y-2 overflow-y-auto p-2">
-      <NavLink href="/admin/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/admin/overview')} showLabels={showLabels} />
-      {MODULES.filter((module) => module.roles.includes(role)).flatMap((module) => {
-        const open = openModule === module.id
-        const ModuleIcon = module.icon
-        const moduleNav = <SidebarModule
-          key={module.id}
-          id={module.id}
-          label={module.label}
-          icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={ModuleIcon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />}
-          items={module.items.filter((item) => !item.roles || item.roles.includes(role))}
-          open={open}
-          onToggle={() => setOpenModule(open ? null : module.id)}
-          active={activeModule === module.id}
-          collapsed={collapsed}
-          isItemActive={(href) => isActive(pathname, href)}
-          pathname={pathname}
-        />
-        // Finance, then the Sales CRM (Superadmin, Sales Directors and Sales only), sit directly below Dental Lab Orders.
-        if (module.id !== 'dental') return [moduleNav]
-        return [
-          moduleNav,
-          <NavLink key="finance" href="/admin/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/admin/finance')} showLabels={showLabels} />,
-          ...(canViewCrm(role) ? [<NavLink key="crm" href="/admin/crm" label="Sales CRM" icon={Contact} hoverIcon={BookUser} active={pathname.startsWith('/admin/crm')} showLabels={showLabels} />] : []),
-        ]
-      })}
-      <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
-      {(isConsultant || ['admin', 'superadmin', 'sales', 'sales_director'].includes(role)) && <NavLink href="/admin/consultations" label="Consultations" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/admin/consultations')} showLabels={showLabels} />}
-      <NavLink href="/admin/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/admin/faq')} showLabels={showLabels} />
+    <nav className={`flex-1 overflow-y-auto p-2 ${showLabels ? 'space-y-4' : 'space-y-4 md:space-y-3'}`}>
+      <SidebarGroup collapsed={collapsed}>
+        <NavLink href="/admin/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/admin/overview')} showLabels={showLabels} />
+      </SidebarGroup>
+      <SidebarGroup label="Orders" tone="block" collapsed={collapsed}>
+        {visibleModules.filter((module) => module.id !== 'admin').map((module) => renderModule(module, true))}
+      </SidebarGroup>
+      <SidebarGroup label="Business" collapsed={collapsed}>
+        {/* Finance goes with Dental Lab Orders: roles without that module (e.g. treatment designers) do not see it. */}
+        {seesDental && <NavLink href="/admin/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/admin/finance')} showLabels={showLabels} />}
+        {canViewCrm(role) && <NavLink href="/admin/crm" label="Sales CRM" icon={Contact} hoverIcon={BookUser} active={pathname.startsWith('/admin/crm')} showLabels={showLabels} />}
+      </SidebarGroup>
+      <SidebarGroup label="Learning & Support" collapsed={collapsed}>
+        <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
+        <NavLink href="/admin/dental-anatomy" label="3D Dental Anatomy" icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/admin/dental-anatomy')} showLabels={showLabels} />
+        {(isConsultant || ['admin', 'superadmin', 'sales', 'sales_director'].includes(role)) && <NavLink href="/admin/consultations" label="Consultations" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/admin/consultations')} showLabels={showLabels} />}
+        <NavLink href="/admin/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/admin/faq')} showLabels={showLabels} />
+      </SidebarGroup>
+      <SidebarGroup label="Management" collapsed={collapsed}>
+        {visibleModules.filter((module) => module.id === 'admin').map((module) => renderModule(module, false))}
+      </SidebarGroup>
       <div className={`px-1 pt-2 ${showLabels ? '' : 'md:hidden'}`}><SidebarBannerCarousel /></div>
     </nav>
 
     <div className="border-t border-border p-2">
-      <NavLink href="/admin/dental-anatomy" label="3D Dental Anatomy" icon={Box} hoverIcon={Boxes} active={pathname.startsWith('/admin/dental-anatomy')} showLabels={showLabels} />
       <InstallAppButton showLabels={showLabels} />
       <a href="https://www.thebrightark.com" target="_blank" rel="noreferrer" className={`flex h-10 w-full items-center justify-start gap-3 rounded-card px-3 max-md:h-11 text-xs font-medium text-text-muted hover:bg-bg hover:text-text ${showLabels ? '' : 'md:justify-center md:px-2'}`} title="BrightArk Website"><MorphIcon icon={Globe2} hoverIcon={ExternalLink} className="h-3.5 w-3.5" /><span className={showLabels ? '' : 'md:hidden'}>BrightArk Website</span></a>
       <Link href="/admin/profile" title={`${displayName} · My Profile`} aria-current={profileActive ? 'page' : undefined} className={`mt-1 flex w-full items-center gap-3 rounded-card px-3 py-2 transition-colors ${showLabels ? '' : 'md:justify-center md:px-2'} ${profileActive ? 'bg-primary text-white' : 'text-text hover:bg-bg'}`}><MorphIcon icon={UserCircle} hoverIcon={UserRoundCog} className="h-[18px] w-[18px] shrink-0" /><span className={`min-w-0 ${showLabels ? '' : 'md:hidden'}`}><span className="block truncate text-sm font-medium">{displayName}</span><span className={`block text-xs capitalize ${profileActive ? 'text-white/80' : 'text-text-muted'}`}>{formatAdminRole(role)}</span></span></Link>

@@ -28,7 +28,7 @@ function useIsDesktop() {
  * Collapsed desktop rail: children appear in a labelled flyout menu beside the icon,
  * so a child link is never mistaken for a top-level item.
  */
-export function SidebarModule({ id, label, icon, items, open, onToggle, active, collapsed, isItemActive, pathname }: {
+export function SidebarModule({ id, label, icon, items, open, onToggle, active, collapsed, isItemActive, pathname, onBlock = false }: {
   id: string
   label: string
   icon: ReactNode
@@ -39,6 +39,8 @@ export function SidebarModule({ id, label, icon, items, open, onToggle, active, 
   collapsed: boolean
   isItemActive: (href: string) => boolean
   pathname: string
+  /** Sits on a tinted SidebarGroup block, so hover and open states use white instead of the page grey. */
+  onBlock?: boolean
 }) {
   const desktop = useIsDesktop()
   const rail = collapsed && desktop
@@ -85,7 +87,7 @@ export function SidebarModule({ id, label, icon, items, open, onToggle, active, 
   const highlighted = active
   const buttonClass = highlighted
     ? 'bg-primary text-white'
-    : (rail && flyoutOpen) || (!rail && open) ? 'bg-bg text-text' : 'text-text-muted hover:bg-bg hover:text-text'
+    : (rail && flyoutOpen) || (!rail && open) ? `${onBlock ? 'bg-surface' : 'bg-bg'} text-text` : onBlock ? 'text-[#525252] hover:bg-surface hover:text-text' : 'text-text-muted hover:bg-bg hover:text-text'
 
   return (
     <div>
@@ -104,15 +106,16 @@ export function SidebarModule({ id, label, icon, items, open, onToggle, active, 
       >
         {icon}
         <span className={`min-w-0 flex-1 truncate text-left ${collapsed ? 'md:hidden' : ''}`}>{label}</span>
-        <span className={`inline-flex ${collapsed ? 'md:hidden' : ''}`}><MorphIcon icon={open ? ChevronUp : ChevronDown} className="h-4 w-4" /></span>
+        {/* Tight margins leave room for long labels such as Spanish "Pedidos de laboratorio". */}
+        <span className={`-ml-2.5 -mr-1.5 inline-flex ${collapsed ? 'md:hidden' : ''}`}><MorphIcon icon={open ? ChevronUp : ChevronDown} className="h-4 w-4" /></span>
         {/* Small corner chevron hints that the collapsed icon opens a menu. */}
         {collapsed && <span className={`pointer-events-none absolute bottom-1 right-1 hidden md:block ${highlighted ? 'text-white/80' : 'text-text-muted/70'}`} aria-hidden><svg viewBox="0 0 6 6" className="h-1.5 w-1.5" fill="currentColor"><path d="M6 0v6H0z" /></svg></span>}
       </button>
 
       {/* Inline children: expanded sidebar, and the mobile drawer (which always shows labels). */}
       {open && (
-        <div className={`ml-5 mt-1 space-y-1 border-l border-border pl-2 ${collapsed ? 'md:hidden' : ''}`}>
-          {items.map((item) => <ChildLink key={item.href} item={item} active={isItemActive(item.href)} />)}
+        <div className={`ml-5 mt-1 space-y-1 border-l pl-2 ${onBlock ? 'border-[#d9d9dc]' : 'border-border'} ${collapsed ? 'md:hidden' : ''}`}>
+          {items.map((item) => <ChildLink key={item.href} item={item} active={isItemActive(item.href)} onBlock={onBlock} />)}
         </div>
       )}
 
@@ -159,9 +162,9 @@ export function SidebarModule({ id, label, icon, items, open, onToggle, active, 
   )
 }
 
-function ChildLink({ item, active }: { item: SidebarModuleItem; active: boolean }) {
+function ChildLink({ item, active, onBlock }: { item: SidebarModuleItem; active: boolean; onBlock: boolean }) {
   return (
-    <Link href={item.href} title={item.label} aria-current={active ? 'page' : undefined} className={`flex h-10 items-center justify-start gap-3 rounded-card px-3 text-xs font-medium transition-colors max-md:h-11 ${active ? 'bg-[#f0f0f0] text-text' : 'text-text-muted hover:bg-bg hover:text-text'}`}>
+    <Link href={item.href} title={item.label} aria-current={active ? 'page' : undefined} className={`flex h-10 items-center justify-start gap-3 rounded-card px-3 text-xs font-medium transition-colors max-md:h-11 ${active ? `${onBlock ? 'bg-surface' : 'bg-[#f0f0f0]'} text-text` : onBlock ? 'text-[#525252] hover:bg-surface hover:text-text' : 'text-text-muted hover:bg-bg hover:text-text'}`}>
       <MorphIcon icon={item.icon} hoverIcon={item.hoverIcon} className="h-4 w-4" />
       <span className="truncate">{item.label}</span>
     </Link>

@@ -86,7 +86,7 @@ export function AcademyNav({ basePath, pathname, collapsed }: { basePath: string
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`flex h-10 w-full items-center gap-3 rounded-card px-3 text-sm font-semibold transition-colors max-md:h-11 ${buttonClass}`}>
         <MorphIcon icon={GraduationCap} hoverIcon={BookOpen} className="h-[18px] w-[18px]" />
         <span className="min-w-0 flex-1 truncate text-left">Academy</span>
-        <MorphIcon icon={open ? ChevronUp : ChevronDown} className="h-4 w-4" />
+        <span className="-ml-2.5 -mr-1.5 inline-flex"><MorphIcon icon={open ? ChevronUp : ChevronDown} className="h-4 w-4" /></span>
       </button>
       {open && <div ref={treeRef} className="ml-5 mt-1 border-l border-border pl-2">
         <Link href={basePath} aria-current={pathname === basePath ? 'page' : undefined} className={`flex h-8 items-center rounded-card px-2 text-xs font-medium transition-colors ${pathname === basePath ? 'bg-[#f0f0f0] text-text' : 'text-text-muted hover:bg-bg hover:text-text'}`}>All topics</Link>
