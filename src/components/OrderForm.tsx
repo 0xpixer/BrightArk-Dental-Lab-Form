@@ -21,6 +21,7 @@ import { PortalSidebar } from '@/components/portal/PortalSidebar'
 import type { ClinicOption, DoctorOption } from '@/components/OrderInfoSection'
 import { useFormDraft } from '@/hooks/useFormDraft'
 import { orderFormSchema, defaultFormValues, generateUploadFolderId, type OrderFormValues } from '@/types/orderForm'
+import { useT } from '@/lib/i18n/client'
 
 const FORM_STEPS = [
   { id: 'case-details', label: 'Case Details', step: 1, fields: ['email'] },
@@ -60,6 +61,7 @@ function OrderFormShell({ account, embedded, children }: { account?: OrderFormPr
 }
 
 export default function OrderForm({ orderId, draftId, initialValues, initialFileUrls = {}, account, embedded = false }: OrderFormProps) {
+  const t = useT()
   const [uploadFolderId] = useState(() => generateUploadFolderId())
   const [files, setFiles] = useState<FilesState>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -247,8 +249,8 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
     if (isUploadingFiles || hasFailedUploads) {
       setActiveStep(3)
       setSubmitError(isUploadingFiles
-        ? 'Please wait for all selected files to finish uploading before submitting the order.'
-        : 'One or more files failed to upload. Remove or retry those files before submitting the order.')
+        ? t('Please wait for all selected files to finish uploading before submitting the order.')
+        : t('One or more files failed to upload. Remove or retry those files before submitting the order.'))
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
@@ -274,7 +276,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
       }
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error ?? 'Failed to submit order')
+        throw new Error(data.error ?? t('Failed to submit order'))
       }
 
       setSubmittedOrderNo(data.orderNo ?? '')
@@ -287,7 +289,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
       }
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to submit order')
+      setSubmitError(t(error instanceof Error ? error.message : t('Failed to submit order')))
     } finally {
       setIsSubmitting(false)
     }
@@ -296,7 +298,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
       step.fields.some((field) => Boolean(formErrors[field as keyof typeof formErrors])),
     )?.step ?? 1
     setActiveStep(invalidStep)
-    setSubmitError('Please correct the highlighted fields before submitting your order.')
+    setSubmitError(t('Please correct the highlighted fields before submitting your order.'))
     window.scrollTo({ top: 0, behavior: 'smooth' })
   })
 
@@ -310,7 +312,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
   }, [watch, saveDraft])
 
   const handleReset = useCallback(() => {
-    if (!confirm('Reset the entire form? This cannot be undone.')) return
+    if (!confirm(t('Reset the entire form? This cannot be undone.'))) return
     const currentDraftId = serverDraftIdRef.current
     reset(defaultFormValues)
     setFiles({})
@@ -368,7 +370,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
             }}
             className="mt-6 w-full rounded-card border border-border py-2 text-sm text-text-muted transition-colors hover:text-text"
           >
-            Submit another order
+            {t('Submit another order')}
           </button>
         </main>
         <FormFooter />
@@ -378,8 +380,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
 
   return (
     <OrderFormShell account={account} embedded={embedded}>
-      {authModalOpen && (
-        <AuthModal
+      {authModalOpen && (<AuthModal
           onClose={() => setAuthModalOpen(false)}
           onSignedIn={() => {
             setCanUpload(true)
@@ -387,41 +388,33 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
             lastSavedPayload.current = null
             setAuthModalOpen(false)
           }}
-        />
-      )}
+        />)}
 
-      {isAutoSaving && (
-        <div role="status" className="fixed right-4 top-4 z-50 rounded-full bg-pink-500 px-3 py-1.5 text-xs font-semibold text-white">
-          Auto saving
-        </div>
-      )}
+      {isAutoSaving && (<div role="status" className="fixed right-4 top-4 z-50 rounded-full bg-pink-500 px-3 py-1.5 text-xs font-semibold text-white">
+          {t('Auto saving')}
+        </div>)}
 
       <main className={`mx-auto w-full max-w-form space-y-4 py-6 md:space-y-6 md:px-6 md:py-8 ${embedded ? 'px-0 max-md:pt-1' : 'px-4'}`}>
         <ProgressBar activeStep={activeStep} />
 
-        {submitError && (
-          <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {submitError && (<div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {submitError}
-          </div>
-        )}
+          </div>)}
 
         <form onSubmit={onSubmit} noValidate className="space-y-4 md:space-y-6">
           <div className="space-y-3">
             {FORM_STEPS.map((step) => (
               step.step === activeStep ? (
                 <div key={step.id}>
-                  {step.id === 'case-details' && (
-                    <SectionCard title="Case Details" id="case-details" onTitleClick={foldActiveStep}>
+                  {step.id === 'case-details' && (<SectionCard title={t('Case Details')} id="case-details" onTitleClick={foldActiveStep}>
                       <div className="space-y-6">
                         <OrderInfoSection {...formProps} clinics={clinics} doctors={doctors} isAdminSubmitting={isAdminSubmitting} embedded />
                         <TreatmentTypeSection register={register} watch={watch} setValue={setFormValue} embedded />
                         <InstructionsSection register={register} watch={watch} embedded />
                       </div>
-                    </SectionCard>
-                  )}
+                    </SectionCard>)}
                   {step.id === 'tooth-selector' && <ToothSelectorSection register={register} errors={errors} watch={watch} setValue={setFormValue} onTitleClick={foldActiveStep} />}
-                  {step.id === 'file-upload' && (
-                    <FileUploadSection
+                  {step.id === 'file-upload' && (<FileUploadSection
                       canUpload={canUpload}
                       onRequireSignIn={() => setAuthModalOpen(true)}
                       orderNo={uploadFolderId}
@@ -433,8 +426,7 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
                       setValue={setFormValue}
                       error={errors.cloudDriveLinks?.message}
                       onTitleClick={foldActiveStep}
-                    />
-                  )}
+                    />)}
                 </div>
               ) : (
                 <button
@@ -445,66 +437,56 @@ export default function OrderForm({ orderId, draftId, initialValues, initialFile
                   aria-expanded={false}
                   aria-controls={step.id}
                 >
-                  <span>{step.label}</span>
-                  <span className="text-xs">Step {step.step}</span>
+                  <span>{t(step.label)}</span>
+                  <span className="text-xs">{t('Step {step}', { step: step.step })}</span>
                 </button>
               )
             ))}
           </div>
 
-          {currentStep ? (
-            <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+          {currentStep ? (<div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 onClick={() => goToStep(Math.max((activeStep ?? 1) - 1, 1))}
                 disabled={isFirstStep}
                 className="rounded-card border border-border px-4 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-neutral-400 hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Previous
+                {t('Previous')}
               </button>
               <p className="text-center text-xs font-medium text-text-muted">
-                Step {activeStep} of {FORM_STEPS.length}: {currentStep.label}
+                {t('Step {activeStep} of {FORM_STEPS}: {label}', { activeStep, FORM_STEPS: FORM_STEPS.length, label: t(currentStep.label) })}
               </p>
-              {!isLastStep ? (
-                <button
+              {!isLastStep ? (<button
                   type="button"
                   onClick={handleNext}
                   className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#e06d15]"
                 >
-                  Next
-                </button>
-              ) : (
-                <button
+                  {t('Next')}
+                </button>) : (<button
                   type="button"
                   onClick={() => goToStep(1)}
                   className="rounded-card border border-border px-4 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-neutral-400 hover:text-text"
                 >
-                  Back to Start
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-card border border-border bg-surface p-3 text-center text-xs font-medium text-text-muted">
-              Select a folded section above to continue.
-            </div>
-          )}
+                  {t('Back to Start')}
+                </button>)}
+            </div>) : (<div className="rounded-card border border-border bg-surface p-3 text-center text-xs font-medium text-text-muted">
+              {t('Select a folded section above to continue.')}
+            </div>)}
 
-          {isLastStep && currentStep && (
-            <SubmitSection
+          {isLastStep && currentStep && (<SubmitSection
               isSubmitting={isSubmitting}
               isUploading={isUploadingFiles}
               onSaveDraft={handleSaveDraft}
               draftSaved={draftSaved}
-              submitLabel={orderId ? 'Save Order Changes' : 'Submit Order'}
-            />
-          )}
+              submitLabel={orderId ? t('Save Order Changes') : t('Submit Order')}
+            />)}
 
           <button
             type="button"
             onClick={handleReset}
             className="block w-full py-2 text-center text-xs text-text-muted underline-offset-2 transition-colors hover:text-text hover:underline"
           >
-            Reset Form
+            {t('Reset Form')}
           </button>
         </form>
       </main>

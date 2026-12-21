@@ -5,6 +5,7 @@ import { CircleX, CloudDownload, Download, ExternalLink, File, FileCheck, Link2,
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { getFilenameFromUrl } from '@/lib/admin/fileSlots'
 import { AddOrderFiles } from './AddOrderFiles'
+import { useT } from '@/lib/i18n/client'
 
 interface FinalProductionFilesProps {
   orderId: number
@@ -22,6 +23,7 @@ function isImageUrl(url: string) {
 }
 
 export function FinalProductionFiles({ orderId, orderNo, files, canUpload, onFilesAdded }: FinalProductionFilesProps) {
+  const t = useT()
   const [preview, setPreview] = useState<{ url: string; filename: string } | null>(null)
   const entries = Object.entries(files)
 
@@ -36,7 +38,7 @@ export function FinalProductionFiles({ orderId, orderNo, files, canUpload, onFil
 
   return (
     <section className="rounded-card border border-border bg-surface p-4">
-      <h2 className="mb-3 border-b border-border pb-2 text-sm font-semibold text-secondary">Final Production Files</h2>
+      <h2 className="mb-3 border-b border-border pb-2 text-sm font-semibold text-secondary">{t('Final Production Files')}</h2>
       <div className="space-y-2">
         {entries.map(([slotId, url]) => {
           const filename = getFilenameFromUrl(url) ?? slotId
@@ -57,26 +59,23 @@ export function FinalProductionFiles({ orderId, orderNo, files, canUpload, onFil
             </a>
           )
         })}
-        {entries.length === 0 && <p className="text-sm text-text-muted">No final production files yet.</p>}
+        {entries.length === 0 && <p className="text-sm text-text-muted">{t('No final production files yet.')}</p>}
       </div>
 
-      {canUpload && onFilesAdded && (
-        <AddOrderFiles
+      {canUpload && onFilesAdded && (<AddOrderFiles
           orderId={orderId}
           orderNo={orderNo}
           existingSlotIds={Object.keys(files)}
           onFilesAdded={onFilesAdded}
           endpoint={`/api/admin/orders/${orderId}/production-files`}
           slotPrefix="production-file"
-          label="Upload final production files"
-        />
-      )}
+          label={t('Upload final production files')}
+        />)}
 
-      {preview && (
-        <div
+      {preview && (<div
           role="dialog"
           aria-modal="true"
-          aria-label={`Preview ${preview.filename}`}
+          aria-label={t('Preview {filename}', { filename: preview.filename })}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(null) }}
         >
@@ -84,20 +83,19 @@ export function FinalProductionFiles({ orderId, orderNo, files, canUpload, onFil
             <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
               <p className="truncate text-sm font-semibold text-text">{preview.filename}</p>
               <div className="flex shrink-0 items-center gap-2">
-                <a href={preview.url} target="_blank" rel="noopener noreferrer" className="rounded p-2 text-text hover:bg-bg" title="Download file">
+                <a href={preview.url} target="_blank" rel="noopener noreferrer" className="rounded p-2 text-text hover:bg-bg" title={t('Download file')}>
                   <MorphIcon icon={Download} hoverIcon={CloudDownload} className="h-4 w-4" />
-                  <span className="sr-only">Download {preview.filename}</span>
+                  <span className="sr-only">{t('Download {filename}', { filename: preview.filename })}</span>
                 </a>
-                <button type="button" onClick={() => setPreview(null)} className="rounded p-2 text-text-muted hover:bg-bg hover:text-text" title="Close preview">
+                <button type="button" onClick={() => setPreview(null)} className="rounded p-2 text-text-muted hover:bg-bg hover:text-text" title={t('Close preview')}>
                   <MorphIcon icon={X} hoverIcon={CircleX} className="h-4 w-4" />
-                  <span className="sr-only">Close preview</span>
+                  <span className="sr-only">{t('Close preview')}</span>
                 </button>
               </div>
             </div>
             <img src={preview.url} alt={preview.filename} className="min-h-0 max-h-[80vh] w-full object-contain" />
           </div>
-        </div>
-      )}
+        </div>)}
     </section>
   )
 }

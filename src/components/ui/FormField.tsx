@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useT } from '@/lib/i18n/client'
 
 interface FormFieldProps {
   label: string
@@ -17,6 +18,7 @@ export function FormField({
   children,
   className = '',
 }: FormFieldProps) {
+  const t = useT()
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
       <label htmlFor={htmlFor} className="text-xs font-medium text-text">
@@ -26,7 +28,7 @@ export function FormField({
       {children}
       {error && (
         <p role="alert" className="text-xs text-red-600">
-          {error}
+          {t(error)}
         </p>
       )}
     </div>

@@ -2,6 +2,7 @@
 
 import Script from 'next/script'
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '@/lib/i18n/client'
 
 type TurnstileApi = {
   render: (element: HTMLElement, options: Record<string, unknown>) => string
@@ -11,6 +12,7 @@ type TurnstileApi = {
 declare global { interface Window { turnstile?: TurnstileApi } }
 
 export function Turnstile({ onToken, action = 'signup' }: { onToken: (token: string) => void; action?: string }) {
+  const t = useT()
   const container = useRef<HTMLDivElement>(null)
   const callback = useRef(onToken)
   callback.current = onToken
@@ -31,10 +33,10 @@ export function Turnstile({ onToken, action = 'signup' }: { onToken: (token: str
     return () => { api.remove(id); callback.current('') }
   }, [action, ready, sitekey, retry])
 
-  if (!sitekey) return <p role="alert" className="text-sm text-text-muted">The security check is temporarily unavailable. Please contact BrightArk.</p>
+  if (!sitekey) return <p role="alert" className="text-sm text-text-muted">{t('The security check is temporarily unavailable. Please contact BrightArk.')}</p>
   return <div className="min-w-0 space-y-2">
     <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={() => setReady(true)} onError={() => setFailed(true)} />
     <div ref={container} className="min-h-16" />
-    {failed && <p role="alert" className="text-sm text-red-600">Security check could not load. {ready ? <button type="button" className="underline" onClick={() => { setFailed(false); setRetry((value) => value + 1) }}>Retry</button> : 'Check your connection or content blocker and reopen signup.'}</p>}
+    {failed && <p role="alert" className="text-sm text-red-600">{t('Security check could not load.')}{' '}{ready ? <button type="button" className="underline" onClick={() => { setFailed(false); setRetry((value) => value + 1) }}>{t('Retry')}</button> : t('Check your connection or content blocker and reopen signup.')}</p>}
   </div>
 }

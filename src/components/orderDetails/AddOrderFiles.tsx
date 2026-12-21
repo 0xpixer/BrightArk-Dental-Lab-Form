@@ -5,6 +5,7 @@ import { upload } from '@vercel/blob/client'
 import { Check, CircleX, CloudUpload, File, FileCheck, RefreshCcw, RotateCcw, UploadCloud, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { CASE_FILE_ACCEPT, CASE_FILE_FORMAT_DESCRIPTION, isSupportedCaseFile } from '@/components/fileUpload/fileTypes'
+import { useT } from '@/lib/i18n/client'
 
 interface QueueFile {
   slotId: string
@@ -34,6 +35,7 @@ export function AddOrderFiles({
   slotPrefix = 'bulk-file',
   label = 'Add files',
 }: AddOrderFilesProps) {
+  const t = useT()
   const [queue, setQueue] = useState<QueueFile[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -87,7 +89,7 @@ export function AddOrderFiles({
     await onFilesAdded()
     const completedIds = new Set(completed.map((entry) => entry.slotId))
     setQueue((current) => current.filter((entry) => !completedIds.has(entry.slotId)))
-    setMessage(`${completed.length} file${completed.length === 1 ? '' : 's'} added`)
+    setMessage(t('{completed} file{plural} added', { completed: completed.length, plural: completed.length === 1 ? '' : 's' }))
   }
 
   const addFiles = (selectedFiles: File[]) => {
@@ -95,7 +97,7 @@ export function AddOrderFiles({
     const supportedFiles = selectedFiles.filter(isSupportedCaseFile)
     const rejectedCount = selectedFiles.length - supportedFiles.length
     setSelectionError(rejectedCount > 0
-      ? `${rejectedCount} unsupported file${rejectedCount === 1 ? '' : 's'} skipped.`
+      ? t('{rejectedCount} unsupported file{plural} skipped.', { rejectedCount, plural: rejectedCount === 1 ? '' : 's' })
       : null)
     if (supportedFiles.length === 0) return
 
@@ -128,7 +130,7 @@ export function AddOrderFiles({
       <div
         role="button"
         tabIndex={0}
-        aria-label={label}
+        aria-label={t(label)}
         onClick={() => { if (!isUploading) inputRef.current?.click() }}
         onKeyDown={(event) => {
           if (!isUploading && (event.key === 'Enter' || event.key === ' ')) {
@@ -150,9 +152,9 @@ export function AddOrderFiles({
         className={`flex min-h-28 flex-col items-center justify-center rounded-card border-2 border-dashed px-3 py-4 text-center focus:outline-none focus:ring-2 focus:ring-text/10 ${isUploading ? 'cursor-wait opacity-70' : 'cursor-pointer'} ${isDragging ? 'border-text bg-neutral-50' : 'border-border bg-bg hover:border-neutral-400'}`}
       >
         <MorphIcon icon={UploadCloud} hoverIcon={CloudUpload} className="h-5 w-5 text-text" />
-        <p className="mt-1.5 text-xs font-semibold text-text">{label}</p>
-        <p className="mt-0.5 text-[10px] text-text-muted">Drop files here or browse</p>
-        <p className="mt-1.5 text-[9px] leading-4 text-text-muted">{CASE_FILE_FORMAT_DESCRIPTION}</p>
+        <p className="mt-1.5 text-xs font-semibold text-text">{t(label)}</p>
+        <p className="mt-0.5 text-[10px] text-text-muted">{t('Drop files here or browse')}</p>
+        <p className="mt-1.5 text-[9px] leading-4 text-text-muted">{t(CASE_FILE_FORMAT_DESCRIPTION)}</p>
       </div>
 
       {selectionError && <p role="alert" className="mt-2 text-[10px] text-red-600">{selectionError}</p>}
@@ -164,11 +166,11 @@ export function AddOrderFiles({
           <div className="min-w-0 flex-1">
             <p className="truncate text-[10px] font-medium text-text">{entry.file.name}</p>
             {entry.status === 'uploading' && <div className="mt-1 h-1 overflow-hidden rounded-full bg-border"><div className="h-full bg-primary transition-all" style={{ width: `${entry.progress}%` }} /></div>}
-            {entry.status === 'error' && <p className="mt-0.5 truncate text-[9px] text-red-600">{entry.error}</p>}
+            {entry.status === 'error' && <p className="mt-0.5 truncate text-[9px] text-red-600">{t(entry.error)}</p>}
           </div>
           {entry.status === 'error' && <>
-            <button type="button" onClick={() => void uploadEntries([entry])} className="text-text" title="Retry"><MorphIcon icon={RotateCcw} hoverIcon={RefreshCcw} className="h-3.5 w-3.5" /><span className="sr-only">Retry {entry.file.name}</span></button>
-            <button type="button" onClick={() => setQueue((current) => current.filter((item) => item.slotId !== entry.slotId))} className="text-text-muted hover:text-red-600" title="Remove"><MorphIcon icon={X} hoverIcon={CircleX} className="h-3.5 w-3.5" /><span className="sr-only">Remove {entry.file.name}</span></button>
+            <button type="button" onClick={() => void uploadEntries([entry])} className="text-text" title={t('Retry')}><MorphIcon icon={RotateCcw} hoverIcon={RefreshCcw} className="h-3.5 w-3.5" /><span className="sr-only">{t('Retry {name}', { name: entry.file.name })}</span></button>
+            <button type="button" onClick={() => setQueue((current) => current.filter((item) => item.slotId !== entry.slotId))} className="text-text-muted hover:text-red-600" title={t('Remove')}><MorphIcon icon={X} hoverIcon={CircleX} className="h-3.5 w-3.5" /><span className="sr-only">{t('Remove {name}', { name: entry.file.name })}</span></button>
           </>}
         </div>)}
       </div>}

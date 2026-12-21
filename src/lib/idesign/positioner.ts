@@ -1,3 +1,4 @@
+import { english, type Translate } from '../i18n/translate'
 import { addDaysToDate, calculateTreatmentSteps } from './schedule'
 
 // Occlusal positioner wear rules: one set by default, each set worn for three calendar months. Client-safe.
@@ -63,7 +64,6 @@ export function defaultPositionerWear(latestProgress: string, deliveredOn: strin
 
 export interface PositionerWearText { progress: string; detail: string; /** Share of the wear period already done, 0 to 100. */ percent: number }
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 const shortDate = (value: string) => value.split('-').reverse().join('/')
 
 /** What a positioner's wear looks like in lists and on the case page, with or without a set schedule. */
@@ -71,19 +71,20 @@ export function positionerWearText(
   course: { status: string; currentStep: number; totalSteps: number; startDate: string; finishDate: string } | null,
   defaultWear: PositionerDefaultWear | null,
   today: string,
+  t: Translate = english,
 ): PositionerWearText {
   if (course) {
-    const progress = `Set ${course.currentStep} of ${course.totalSteps}`
-    if (course.status === 'completed') return { progress, detail: `Completed ${shortDate(course.finishDate)}`, percent: 100 }
+    const progress = t('Set {currentStep} of {totalSteps}', { currentStep: course.currentStep, totalSteps: course.totalSteps })
+    if (course.status === 'completed') return { progress, detail: t('Completed {date}', { date: shortDate(course.finishDate) }), percent: 100 }
     // The finish date moves when a paused schedule resumes, so days are not counted meanwhile.
-    if (course.status === 'paused') return { progress, detail: 'Paused', percent: (course.currentStep - 1) / course.totalSteps * 100 }
+    if (course.status === 'paused') return { progress, detail: t('Paused'), percent: (course.currentStep - 1) / course.totalSteps * 100 }
     const { day, totalDays } = wearDays(course.startDate, course.finishDate, today)
-    return { progress, detail: day === 0 ? `Starts ${shortDate(course.startDate)}` : `Day ${day} of ${totalDays} · until ${shortDate(course.finishDate)}`, percent: day / totalDays * 100 }
+    return { progress, detail: day === 0 ? t('Starts {date}', { date: shortDate(course.startDate) }) : t('Day {day} of {totalDays} · until {date}', { day, totalDays, date: shortDate(course.finishDate) }), percent: day / totalDays * 100 }
   }
   const sets = defaultWear?.sets ?? POSITIONER_DEFAULT_SETS
   const months = defaultWear?.monthsPerSet ?? POSITIONER_MONTHS_PER_SET
-  const progress = `${plural(sets, 'set')} · ${plural(sets * months, 'month')}`
-  if (!defaultWear?.finishDate || !defaultWear.totalDays) return { progress, detail: 'Starts on delivery', percent: 0 }
-  if (defaultWear.status === 'completed') return { progress, detail: `Completed ${shortDate(defaultWear.finishDate)}`, percent: 100 }
-  return { progress, detail: `Day ${defaultWear.day} of ${defaultWear.totalDays} · until ${shortDate(defaultWear.finishDate)}`, percent: defaultWear.day / defaultWear.totalDays * 100 }
+  const progress = t('{sets} set{plural} · {months} month{plural2}', { sets, plural: sets === 1 ? '' : 's', months: sets * months, plural2: sets * months === 1 ? '' : 's' })
+  if (!defaultWear?.finishDate || !defaultWear.totalDays) return { progress, detail: t('Starts on delivery'), percent: 0 }
+  if (defaultWear.status === 'completed') return { progress, detail: t('Completed {date}', { date: shortDate(defaultWear.finishDate) }), percent: 100 }
+  return { progress, detail: t('Day {day} of {totalDays} · until {date}', { day: defaultWear.day, totalDays: defaultWear.totalDays, date: shortDate(defaultWear.finishDate) }), percent: defaultWear.day / defaultWear.totalDays * 100 }
 }

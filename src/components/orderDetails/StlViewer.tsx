@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
+import { useT } from '@/lib/i18n/client'
 
 interface StlViewerProps {
   url: string
@@ -13,6 +14,7 @@ interface StlViewerProps {
 }
 
 export default function StlViewer({ url, filename, resetSignal }: StlViewerProps) {
+  const t = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const resetViewRef = useRef<(() => void) | null>(null)
   const [loading, setLoading] = useState(true)
@@ -119,7 +121,7 @@ export default function StlViewer({ url, filename, resetSignal }: StlViewerProps
     const handleError = () => {
       if (!disposed) {
         setLoading(false)
-        setError('This 3D model could not be previewed. You can still download it.')
+        setError(t('This 3D model could not be previewed. You can still download it.'))
       }
     }
     if (/\.ply$/i.test(filename)) new PLYLoader().load(url, handleGeometry, undefined, handleError)
@@ -147,16 +149,12 @@ export default function StlViewer({ url, filename, resetSignal }: StlViewerProps
 
   return (
     <div ref={containerRef} className="relative h-[min(70vh,560px)] min-h-[280px] w-full overflow-hidden bg-bg">
-      {loading && (
-        <div role="status" className="absolute inset-0 z-10 grid place-items-center bg-bg text-sm font-medium text-text-muted">
-          Loading 3D model…
-        </div>
-      )}
-      {error && (
-        <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-bg p-6 text-center text-sm text-red-700">
+      {loading && (<div role="status" className="absolute inset-0 z-10 grid place-items-center bg-bg text-sm font-medium text-text-muted">
+          {t('Loading 3D model…')}
+        </div>)}
+      {error && (<div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-bg p-6 text-center text-sm text-red-700">
           {error}
-        </div>
-      )}
+        </div>)}
     </div>
   )
 }

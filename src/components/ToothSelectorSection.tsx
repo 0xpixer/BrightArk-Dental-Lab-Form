@@ -3,6 +3,7 @@ import type { FieldErrors, UseFormRegister, UseFormWatch, UseFormSetValue } from
 import type { OrderFormValues } from '../types/orderForm'
 import { SectionCard } from './ui/SectionCard'
 import { FormField, inputClassName } from './ui/FormField'
+import { useT } from '@/lib/i18n/client'
 
 interface Props {
   register: UseFormRegister<OrderFormValues>
@@ -56,6 +57,7 @@ function ToothButton({
   selected: boolean
   onToggle: (n: number) => void
 }) {
+  const t = useT()
   const position = TOOTH_POSITIONS[tooth]
   const isUpperTooth = tooth < 30
 
@@ -63,7 +65,7 @@ function ToothButton({
     <button
       type="button"
       onClick={() => onToggle(tooth)}
-      aria-label={`FDI tooth ${tooth}${selected ? ', selected' : ''}`}
+      aria-label={t('FDI tooth {tooth}{value}', { tooth, value: selected ? t(', selected') : '' })}
       aria-pressed={selected}
       className="absolute z-10 flex aspect-square w-[10%] min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[6px] focus:outline-none focus:ring-2 focus:ring-text/30 focus:ring-offset-2"
       style={{ left: `${position.left}%`, top: `${position.top}%` }}
@@ -103,9 +105,10 @@ function DentalChart({
   selected: number[]
   onToggle: (n: number) => void
 }) {
+  const t = useT()
   return (
     <div className="mx-auto w-full max-w-[500px] rounded-card border border-border bg-bg p-2">
-      <div className="relative aspect-square" role="group" aria-label="FDI adult dental chart">
+      <div className="relative aspect-square" role="group" aria-label={t('FDI adult dental chart')}>
         {FDI_TEETH.map((tooth) => (
           <ToothButton key={tooth} tooth={tooth} selected={selected.includes(tooth)} onToggle={onToggle} />
         ))}
@@ -115,6 +118,7 @@ function DentalChart({
 }
 
 export function ToothSelectorSection({ register, errors, watch, setValue, onTitleClick }: Props) {
+  const t = useT()
   const selectedRaw = watch('selectedTeeth') ?? []
   const selected = sortFdiTeeth(selectedRaw.filter(isFdiTooth))
   const mode = watch('toothMode')
@@ -133,12 +137,12 @@ export function ToothSelectorSection({ register, errors, watch, setValue, onTitl
   }
 
   return (
-    <SectionCard title="Tooth Selector & Shade" id="tooth-selector" onTitleClick={onTitleClick}>
+    <SectionCard title={t('Tooth Selector & Shade')} id="tooth-selector" onTitleClick={onTitleClick}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:items-start">
         <div>
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <fieldset>
-              <legend className="sr-only">Selection mode</legend>
+              <legend className="sr-only">{t('Selection mode')}</legend>
               <div className="flex rounded-card border border-border p-0.5">
                 {(['single', 'bridge'] as const).map((m) => (
                   <label
@@ -148,47 +152,45 @@ export function ToothSelectorSection({ register, errors, watch, setValue, onTitl
                     }`}
                   >
                     <input type="radio" value={m} {...register('toothMode')} className="sr-only" />
-                    {m === 'single' ? 'Single tooth' : 'Bridge'}
+                    {m === 'single' ? t('Single tooth') : t('Bridge')}
                   </label>
                 ))}
               </div>
             </fieldset>
-            <p className="text-xs text-text-muted">Select teeth on the FDI chart. Multi-select supported.</p>
+            <p className="text-xs text-text-muted">{t('Select teeth on the FDI chart. Multi-select supported.')}</p>
           </div>
           <DentalChart selected={selected} onToggle={toggleTooth} />
-          {selected.length > 0 && (
-            <p className="mt-3 text-sm text-text">
-              <span className="font-medium text-secondary">Selected: </span>
+          {selected.length > 0 && (<p className="mt-3 text-sm text-text">
+              <span className="font-medium text-secondary">{t('Selected:')}{' '}</span>
               {selected.join(', ')}
-            </p>
-          )}
+            </p>)}
         </div>
 
         <div className="rounded-card border border-border bg-bg p-4">
-          <p className="mb-1 text-sm font-semibold text-secondary">Shade or Stump Shade</p>
-          <p className="mb-4 text-xs text-text-muted">Add shade details when they are relevant to this case.</p>
+          <p className="mb-1 text-sm font-semibold text-secondary">{t('Shade or Stump Shade')}</p>
+          <p className="mb-4 text-xs text-text-muted">{t('Add shade details when they are relevant to this case.')}</p>
           <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_150px]">
             <div className="grid gap-3">
-              <FormField label="Shade" htmlFor="shade" error={errors.shade?.message}>
-                <input id="shade" {...register('shade')} className={inputClassName(!!errors.shade)} placeholder="e.g. VITA A2" />
+              <FormField label={t('Shade')} htmlFor="shade" error={errors.shade?.message}>
+                <input id="shade" {...register('shade')} className={inputClassName(!!errors.shade)} placeholder={t('e.g. VITA A2')} />
               </FormField>
               <div className="border-t border-border pt-3">
-                <p className="mb-2 text-xs font-semibold text-secondary">Stump Shade</p>
+                <p className="mb-2 text-xs font-semibold text-secondary">{t('Stump Shade')}</p>
                 <div className="grid gap-3">
-                  <FormField label="Incisal" htmlFor="stumpShadeIncisal" error={errors.stumpShadeIncisal?.message}>
-                    <input id="stumpShadeIncisal" {...register('stumpShadeIncisal')} className={inputClassName(!!errors.stumpShadeIncisal)} placeholder="e.g. ND1" />
+                  <FormField label={t('Incisal')} htmlFor="stumpShadeIncisal" error={errors.stumpShadeIncisal?.message}>
+                    <input id="stumpShadeIncisal" {...register('stumpShadeIncisal')} className={inputClassName(!!errors.stumpShadeIncisal)} placeholder={t('e.g. ND1')} />
                   </FormField>
-                  <FormField label="Middle" htmlFor="stumpShadeMiddle" error={errors.stumpShadeMiddle?.message}>
-                    <input id="stumpShadeMiddle" {...register('stumpShadeMiddle')} className={inputClassName(!!errors.stumpShadeMiddle)} placeholder="e.g. ND2" />
+                  <FormField label={t('Middle')} htmlFor="stumpShadeMiddle" error={errors.stumpShadeMiddle?.message}>
+                    <input id="stumpShadeMiddle" {...register('stumpShadeMiddle')} className={inputClassName(!!errors.stumpShadeMiddle)} placeholder={t('e.g. ND2')} />
                   </FormField>
-                  <FormField label="Cervical" htmlFor="stumpShadeCervical" error={errors.stumpShadeCervical?.message}>
-                    <input id="stumpShadeCervical" {...register('stumpShadeCervical')} className={inputClassName(!!errors.stumpShadeCervical)} placeholder="e.g. ND3" />
+                  <FormField label={t('Cervical')} htmlFor="stumpShadeCervical" error={errors.stumpShadeCervical?.message}>
+                    <input id="stumpShadeCervical" {...register('stumpShadeCervical')} className={inputClassName(!!errors.stumpShadeCervical)} placeholder={t('e.g. ND3')} />
                   </FormField>
                 </div>
               </div>
             </div>
             <figure className="mx-auto w-full max-w-[150px]">
-              <img src="/stump-shade.png" alt="Stump shade guide showing incisal, middle, and cervical zones" className="h-auto w-full" />
+              <img src="/stump-shade.png" alt={t('Stump shade guide showing incisal, middle, and cervical zones')} className="h-auto w-full" />
             </figure>
           </div>
         </div>

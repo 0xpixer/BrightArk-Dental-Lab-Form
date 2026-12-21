@@ -5,6 +5,8 @@ import { upload } from '@vercel/blob/client'
 import { CircleX, ImagePlus, Images, LoaderCircle, MessageCircle, MessagesSquare, Send, SendHorizontal, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import type { MessageAuthor } from '@/lib/orderMessages'
+import { dateLocale } from '@/lib/i18n/dates'
+import { useT } from '@/lib/i18n/client'
 
 interface MessageItem {
   id: number
@@ -32,6 +34,7 @@ const BUBBLE_STYLES: Record<MessageAuthor, string> = {
 }
 
 export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: number; orderNo: string; onClose: () => void }) {
+  const t = useT()
   const [messages, setMessages] = useState<MessageItem[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(true)
@@ -49,11 +52,11 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
     try {
       const response = await fetch(`/api/orders/${orderId}/messages`, { cache: 'no-store' })
       const payload = await response.json().catch(() => ({})) as { messages?: MessageItem[]; error?: string }
-      if (!response.ok) throw new Error(payload.error ?? 'Unable to load messages')
+      if (!response.ok) throw new Error(payload.error ?? t('Unable to load messages'))
       setMessages(payload.messages ?? [])
       if (!silent) setError(null)
     } catch (loadError) {
-      if (!silent) setError(loadError instanceof Error ? loadError.message : 'Unable to load messages')
+      if (!silent) setError(t(loadError instanceof Error ? loadError.message : t('Unable to load messages')))
     } finally {
       if (!silent) setLoading(false)
     }
@@ -113,7 +116,7 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
         body: JSON.stringify({ message, imageUrl, imageName }),
       })
       const payload = await response.json().catch(() => ({})) as { message?: MessageItem; error?: string }
-      if (!response.ok || !payload.message) throw new Error(payload.error ?? 'Unable to send message')
+      if (!response.ok || !payload.message) throw new Error(payload.error ?? t('Unable to send message'))
       const createdMessage = payload.message
       setMessages((current) => [...current, createdMessage])
       setInput('')
@@ -121,7 +124,7 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
       setUploadProgress(0)
       inputRef.current?.focus()
     } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : 'Unable to send message')
+      setError(t(sendError instanceof Error ? sendError.message : t('Unable to send message')))
     } finally {
       setSending(false)
     }
@@ -130,11 +133,11 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
   const selectImage = (file: File | undefined) => {
     if (!file) return
     if (!CHAT_IMAGE_TYPES.has(file.type)) {
-      setError('Choose a JPG, PNG, or WebP image')
+      setError(t('Choose a JPG, PNG, or WebP image'))
       return
     }
     if (file.size > MAX_CHAT_IMAGE_SIZE) {
-      setError('Image must be 15 MB or smaller')
+      setError(t('Image must be 15 MB or smaller'))
       return
     }
     setError(null)
@@ -156,44 +159,38 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
               <MorphIcon icon={MessageCircle} hoverIcon={MessagesSquare} className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h2 id="order-messages-title" className="text-sm font-semibold text-text">Messages</h2>
-              <p className="truncate text-xs text-text-muted">Order {orderNo}</p>
+              <h2 id="order-messages-title" className="text-sm font-semibold text-text">{t('Messages')}</h2>
+              <p className="truncate text-xs text-text-muted">{t('Order {orderNo}', { orderNo })}</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded p-2 text-text-muted hover:bg-bg hover:text-text" title="Close messages">
+          <button type="button" onClick={onClose} className="rounded p-2 text-text-muted hover:bg-bg hover:text-text" title={t('Close messages')}>
             <MorphIcon icon={X} hoverIcon={CircleX} className="h-4 w-4" />
-            <span className="sr-only">Close messages</span>
+            <span className="sr-only">{t('Close messages')}</span>
           </button>
         </div>
 
         <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-bg/60 px-4 py-4" aria-live="polite">
-          {loading ? (
-            <p className="py-8 text-center text-sm text-text-muted">Loading messages...</p>
-          ) : messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center">
+          {loading ? (<p className="py-8 text-center text-sm text-text-muted">{t('Loading messages...')}</p>) : messages.length === 0 ? (<div className="flex h-full flex-col items-center justify-center text-center">
               <MorphIcon icon={MessageCircle} className="mb-2 h-7 w-7 text-text-muted" />
-              <p className="text-sm font-medium text-text">No messages yet</p>
-              <p className="mt-1 text-xs text-text-muted">Start the conversation about this order.</p>
-            </div>
-          ) : messages.map((item) => (
+              <p className="text-sm font-medium text-text">{t('No messages yet')}</p>
+              <p className="mt-1 text-xs text-text-muted">{t('Start the conversation about this order.')}</p>
+            </div>) : messages.map((item) => (
             <div key={item.id} className={`flex ${item.isOwn ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[82%] rounded-card border px-3 py-2 ${BUBBLE_STYLES[item.author]}`}>
                 <div className="mb-1 flex items-center justify-between gap-3">
                   <span className="text-[10px] font-bold uppercase">{item.author}</span>
                   <time className="text-[10px] opacity-65" dateTime={item.createdAt}>
-                    {new Date(item.createdAt).toLocaleString('en-AU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    {new Date(item.createdAt).toLocaleString(dateLocale(t), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </time>
                 </div>
-                {item.imageUrl && (
-                  <button
+                {item.imageUrl && (<button
                     type="button"
                     onClick={() => setPreviewImage({ url: item.imageUrl!, name: item.imageName ?? 'Message image' })}
                     className="block overflow-hidden rounded border border-black/10 focus:outline-none focus:ring-2 focus:ring-green-500"
-                    title="Open image preview"
+                    title={t('Open image preview')}
                   >
-                    <img src={item.imageUrl} alt={item.imageName ?? 'Message image'} className="max-h-64 w-full object-contain" />
-                  </button>
-                )}
+                    <img src={item.imageUrl} alt={item.imageName ?? t('Message image')} className="max-h-64 w-full object-contain" />
+                  </button>)}
                 {item.message && <p className={`whitespace-pre-wrap break-words text-sm leading-5 ${item.imageUrl ? 'mt-2' : ''}`}>{item.message}</p>}
               </div>
             </div>
@@ -212,29 +209,27 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
               event.target.value = ''
             }}
           />
-          {pendingImage && (
-            <div className="mb-2 flex items-center gap-2 rounded-card border border-border bg-bg p-2">
-              <img src={pendingImage.previewUrl} alt="Selected attachment" className="h-12 w-12 shrink-0 rounded object-cover" />
+          {pendingImage && (<div className="mb-2 flex items-center gap-2 rounded-card border border-border bg-bg p-2">
+              <img src={pendingImage.previewUrl} alt={t('Selected attachment')} className="h-12 w-12 shrink-0 rounded object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-text">{pendingImage.file.name}</p>
-                <p className="text-[10px] text-text-muted">{(pendingImage.file.size / 1024 / 1024).toFixed(1)} MB</p>
+                <p className="text-[10px] text-text-muted">{t('{value} MB', { value: (pendingImage.file.size / 1024 / 1024).toFixed(1) })}</p>
               </div>
-              <button type="button" onClick={() => setPendingImage(null)} disabled={sending} className="rounded p-1.5 text-text-muted hover:bg-surface hover:text-red-600" title="Remove image">
+              <button type="button" onClick={() => setPendingImage(null)} disabled={sending} className="rounded p-1.5 text-text-muted hover:bg-surface hover:text-red-600" title={t('Remove image')}>
                 <MorphIcon icon={X} hoverIcon={CircleX} className="h-3.5 w-3.5" />
-                <span className="sr-only">Remove image</span>
+                <span className="sr-only">{t('Remove image')}</span>
               </button>
-            </div>
-          )}
+            </div>)}
           <div className="flex items-end gap-2">
             <button
               type="button"
               onClick={() => imageInputRef.current?.click()}
               disabled={sending}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-green-700 hover:border-green-500 hover:bg-green-50 disabled:opacity-50"
-              title="Attach picture"
+              title={t('Attach picture')}
             >
               <MorphIcon icon={ImagePlus} hoverIcon={Images} className="h-4 w-4" />
-              <span className="sr-only">Attach picture</span>
+              <span className="sr-only">{t('Attach picture')}</span>
             </button>
             <textarea
               ref={inputRef}
@@ -248,43 +243,41 @@ export function OrderMessagesModal({ orderId, orderNo, onClose }: { orderId: num
               }}
               maxLength={2000}
               rows={2}
-              placeholder="Write a message..."
+              placeholder={t('Write a message...')}
               className="max-h-32 min-h-11 flex-1 resize-y rounded-card border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
             />
             <button
               type="submit"
               disabled={(!input.trim() && !pendingImage) || sending}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-green-600 text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-              title="Send message"
+              title={t('Send message')}
             >
               {sending ? <MorphIcon icon={LoaderCircle} className="h-4 w-4 animate-spin" /> : <MorphIcon icon={Send} hoverIcon={SendHorizontal} className="h-4 w-4" />}
-              <span className="sr-only">Send message</span>
+              <span className="sr-only">{t('Send message')}</span>
             </button>
           </div>
           <div className="mt-1 flex items-center justify-between text-[10px] text-text-muted">
-            <span>{sending && pendingImage ? `Uploading ${Math.round(uploadProgress)}%` : 'JPG, PNG or WebP up to 15 MB'}</span>
+            <span>{sending && pendingImage ? t('Uploading {value}%', { value: Math.round(uploadProgress) }) : t('JPG, PNG or WebP up to 15 MB')}</span>
             <span>{input.length}/2000</span>
           </div>
         </form>
       </div>
 
-      {previewImage && (
-        <div
+      {previewImage && (<div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Preview ${previewImage.name}`}
+          aria-label={t('Preview {name}', { name: previewImage.name })}
           onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewImage(null) }}
         >
           <div className="relative max-h-[92vh] max-w-5xl">
             <img src={previewImage.url} alt={previewImage.name} className="max-h-[88vh] max-w-full object-contain" />
-            <button type="button" onClick={() => setPreviewImage(null)} className="absolute right-2 top-2 rounded-full bg-black/70 p-2 text-white hover:bg-black" title="Close image preview">
+            <button type="button" onClick={() => setPreviewImage(null)} className="absolute right-2 top-2 rounded-full bg-black/70 p-2 text-white hover:bg-black" title={t('Close image preview')}>
               <MorphIcon icon={X} hoverIcon={CircleX} className="h-5 w-5" />
-              <span className="sr-only">Close image preview</span>
+              <span className="sr-only">{t('Close image preview')}</span>
             </button>
           </div>
-        </div>
-      )}
+        </div>)}
     </div>
   )
 }

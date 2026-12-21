@@ -39,6 +39,8 @@ export const adminUsers = pgTable('admin_users', {
   lastLoginAt: timestamp('last_login_at', { withTimezone: true, mode: 'date' }),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true, mode: 'date' }),
   passwordChangedAt: timestamp('password_changed_at', { withTimezone: true, mode: 'date' }),
+  /** Doctor portal language (see lib/i18n/locales); null follows the browser's choice, then English. */
+  locale: text('locale'),
 })
 
 export const pendingRegistrations = pgTable('pending_registrations', {

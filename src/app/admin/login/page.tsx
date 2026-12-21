@@ -10,8 +10,11 @@ import { getSafeLoginCallback } from '@/lib/siteRouting'
 import { OpenAIPixel } from '@/components/analytics/OpenAIPixel'
 import { PasswordResetForm } from '@/components/auth/PasswordResetForm'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { LanguageSelect } from '@/components/i18n/LanguageSelect'
+import { useT } from '@/lib/i18n/client'
 
 function LoginForm() {
+  const t = useT()
   const searchParams = useSearchParams()
 
   const [username, setUsername] = useState('')
@@ -52,7 +55,7 @@ function LoginForm() {
     setLoading(false)
 
     if (result?.error) {
-      setError('Invalid username or password.')
+      setError(t('Invalid username or password.'))
       setLoginFailed(true)
       return
     }
@@ -66,8 +69,8 @@ function LoginForm() {
       <OpenAIPixel />
       <div className="w-full max-w-md rounded-card border border-border bg-surface p-8">
         <div className="mb-6 flex flex-col items-center">
-          <Image src="/Logo-SVG.svg" alt="BrightArk" width={160} height={48} className="mb-4 h-12 w-auto" />
-          <h1 className="text-xl font-semibold text-text">BrightArk Portal</h1>
+          <Image src="/Logo-SVG.svg" alt={t('BrightArk')} width={160} height={48} className="mb-4 h-12 w-auto" />
+          <h1 className="text-xl font-semibold text-text">{t('BrightArk Portal')}</h1>
         </div>
 
         {resetOpen ? <PasswordResetForm
@@ -79,12 +82,12 @@ function LoginForm() {
             setError(null)
             setLoginFailed(false)
             setResetOpen(false)
-            setNotice('Password updated. Sign in with your new password.')
+            setNotice(t('Password updated. Sign in with your new password.'))
           }}
         /> : <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="username" className="mb-1 block text-xs font-medium text-text">
-              Email or Username
+              {t('Email or Username')}
             </label>
             <input
               id="username"
@@ -100,7 +103,7 @@ function LoginForm() {
 
           <div>
             <label htmlFor="password" className="mb-1 block text-xs font-medium text-text">
-              Password
+              {t('Password')}
             </label>
             <div className="relative">
               <input
@@ -116,18 +119,16 @@ function LoginForm() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('Hide password') : t('Show password')}
               >
                 <MorphIcon icon={showPassword ? EyeOff : Eye} className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {error && (
-            <p role="alert" className="text-sm text-red-600">
+          {error && (<p role="alert" className="text-sm text-red-600">
               {error}
-            </p>
-          )}
+            </p>)}
 
           {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
 
@@ -136,36 +137,38 @@ function LoginForm() {
             disabled={loading}
             className="w-full rounded-card bg-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-[#e06d15] disabled:opacity-60"
           >
-            {loading ? 'Signing in…' : 'Sign In'}
+            {loading ? t('Signing in…') : t('Sign In')}
           </button>
-          {loginFailed && <button type="button" onClick={() => setResetOpen(true)} className="w-full text-sm font-medium text-text underline underline-offset-2">Forgot your password?</button>}
+          {loginFailed && <button type="button" onClick={() => setResetOpen(true)} className="w-full text-sm font-medium text-text underline underline-offset-2">{t('Forgot your password?')}</button>}
         </form>}
 
         {!resetOpen && <div className="mt-6 border-t border-border pt-5">
           <div className="rounded-card border border-[#f6b978] bg-[#fff7ed] p-4 text-left">
-            <p className="text-sm font-semibold text-text">New to BrightArk?</p>
-            <p className="mt-1 text-xs leading-5 text-text-muted">Create an account to submit cases and manage your orders.</p>
+            <p className="text-sm font-semibold text-text">{t('New to BrightArk?')}</p>
+            <p className="mt-1 text-xs leading-5 text-text-muted">{t('Create an account to submit cases and manage your orders.')}</p>
             <Link href="/register" className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-[#e06d15]">
               <MorphIcon icon={UserPlus} hoverIcon={CircleUserRound} className="h-4 w-4" />
-              Create Account
+              {t('Create Account')}
             </Link>
           </div>
           <p className="mt-4 text-center text-xs text-text-muted">
-            Still using the previous iDesign workflow?{' '}
+            {t('Still using the previous iDesign workflow?')}{' '}
             <a href="https://thebrightark.com/pages/idesign" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-text hover:underline">
-              Open the legacy iDesign portal
+              {t('Open the legacy iDesign portal')}
               <MorphIcon icon={ExternalLink} hoverIcon={ArrowUpRight} className="h-3.5 w-3.5" />
             </a>
           </p>
         </div>}
+        <LanguageSelect className="mt-5 text-center" />
       </div>
     </div>
   )
 }
 
 export default function AdminLoginPage() {
+  const t = useT()
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-bg">Loading…</div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-bg">{t('Loading…')}</div>}>
       <LoginForm />
     </Suspense>
   )

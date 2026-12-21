@@ -1,5 +1,6 @@
 import { Check } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { useT } from '@/lib/i18n/client'
 
 const STEPS = [
   { id: 1, label: 'Case Details' },
@@ -12,8 +13,9 @@ interface ProgressBarProps {
 }
 
 export function ProgressBar({ activeStep }: ProgressBarProps) {
+  const t = useT()
   return (
-    <nav aria-label="Form progress" className="rounded-card border border-border bg-surface p-4">
+    <nav aria-label={t('Form progress')} className="rounded-card border border-border bg-surface p-4">
       <ol className="flex items-center justify-between gap-2">
         {STEPS.map((step, index) => {
           const isComplete = activeStep !== null && step.id < activeStep
@@ -38,18 +40,16 @@ export function ProgressBar({ activeStep }: ProgressBarProps) {
                     isActive || isComplete ? 'text-text' : 'text-text-muted'
                   }`}
                 >
-                  <span className="hidden md:inline">Step {step.id}: </span>
-                  {step.label}
+                  <span className="hidden md:inline">{t('Step {id}:', { id: step.id })}{' '}</span>
+                  {t(step.label)}
                 </span>
               </div>
-              {index < STEPS.length - 1 && (
-                <div
+              {index < STEPS.length - 1 && (<div
                   className={`mx-1 hidden h-0.5 flex-1 sm:block ${
                     activeStep !== null && step.id < activeStep ? 'bg-text' : 'bg-border'
                   }`}
                   aria-hidden
-                />
-              )}
+                />)}
             </li>
           )
         })}

@@ -6,6 +6,7 @@ import type { FileSlotConfig } from './slotConfig'
 import { SlotIcon } from './SlotIcon'
 import { useFileDrop } from './useFileDrop'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { useT } from '@/lib/i18n/client'
 
 export interface SlotFile {
   file: File
@@ -49,6 +50,7 @@ export function UploadSlotCard({
   onPreview,
   readOnly = false,
 }: UploadSlotCardProps) {
+  const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const isImage = slotFile?.file.type.startsWith('image/')
@@ -83,7 +85,7 @@ export function UploadSlotCard({
     disabled: readOnly || isUploading,
     accept: slot.accept,
     onFiles: ([file]) => { setRejectMessage(null); onSelect(file) },
-    onReject: ([file]) => setRejectMessage(`${file.name} is not a supported file for ${slot.label}`),
+    onReject: ([file]) => setRejectMessage(t('{name} is not a supported file for {label}', { name: file.name, label: t(slot.label) })),
   })
 
   const extension = slotFile?.file.name.split('.').pop()?.toUpperCase()
@@ -96,7 +98,7 @@ export function UploadSlotCard({
       tabIndex={cardOpensPicker ? 0 : undefined}
       onClick={cardOpensPicker ? openPicker : undefined}
       onKeyDown={cardOpensPicker ? handleKeyDown : undefined}
-      aria-label={cardOpensPicker ? `Upload ${slot.label}${slot.required ? ', required' : ''}` : undefined}
+      aria-label={cardOpensPicker ? t('Upload {label}{value}', { label: t(slot.label), value: slot.required ? t(', required') : '' }) : undefined}
       {...dropProps}
       className={`group relative flex flex-col items-center rounded-card border-2 bg-bg p-3 transition-all duration-brand ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-text/10 ${cardOpensPicker ? 'cursor-pointer hover:border-neutral-400' : ''} ${
         isDragging
@@ -110,17 +112,13 @@ export function UploadSlotCard({
               : 'border-dashed border-border'
       }`}
     >
-      {slot.formatBadge && !slotFile && (
-        <span className="absolute right-2 top-2 rounded bg-border px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+      {slot.formatBadge && !slotFile && (<span className="absolute right-2 top-2 rounded bg-border px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
           {slot.formatBadge}
-        </span>
-      )}
+        </span>)}
 
-      {isError && (
-        <span className="absolute right-2 top-2 z-10 rounded bg-red-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
-          Failed
-        </span>
-      )}
+      {isError && (<span className="absolute right-2 top-2 z-10 rounded bg-red-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
+          {t('Failed')}
+        </span>)}
 
       <input
         ref={inputRef}
@@ -136,60 +134,42 @@ export function UploadSlotCard({
         }}
       />
 
-      {isDragging && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-card bg-orange-50/90 text-xs font-semibold text-primary">
-          {slotFile ? `Drop to replace ${slot.label}` : `Drop to upload ${slot.label}`}
-        </div>
-      )}
+      {isDragging && (<div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-card bg-orange-50/90 text-xs font-semibold text-primary">
+          {slotFile ? t('Drop to replace {label}', { label: t(slot.label) }) : t('Drop to upload {label}', { label: t(slot.label) })}
+        </div>)}
 
-      {slotFile ? (
-        <div className="w-full">
+      {slotFile ? (<div className="w-full">
           <div className="relative overflow-hidden rounded">
-            {isImage && slotFile.previewUrl ? (
-              <img src={slotFile.previewUrl} alt="" className="mx-auto h-20 w-full object-cover" />
-            ) : isSuccess ? (
-              <div className="flex h-20 flex-col items-center justify-center gap-1 bg-white text-green-600">
+            {isImage && slotFile.previewUrl ? (<img src={slotFile.previewUrl} alt="" className="mx-auto h-20 w-full object-cover" />) : isSuccess ? (<div className="flex h-20 flex-col items-center justify-center gap-1 bg-white text-green-600">
                 <MorphIcon icon={CircleCheck} className="h-8 w-8" />
                 <span className="text-[10px] font-semibold tracking-wide text-text-muted">{extension}</span>
-              </div>
-            ) : (
-              <div className="flex h-20 items-center justify-center bg-white text-xs text-text-muted">{extension}</div>
-            )}
+              </div>) : (<div className="flex h-20 items-center justify-center bg-white text-xs text-text-muted">{extension}</div>)}
 
-            {isSuccess && (
-              <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-500 text-white shadow-sm" aria-hidden>
+            {isSuccess && (<span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-500 text-white shadow-sm" aria-hidden>
                 <MorphIcon icon={Check} className="h-3 w-3" />
-              </span>
-            )}
+              </span>)}
 
-            {hasActions && (
-              <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/55 opacity-0 transition-opacity duration-brand group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 pointer-coarse:bg-black/35">
-                {onPreview && <OverlayAction label={`Preview ${slot.label}`} onClick={onPreview}><MorphIcon icon={Eye} hoverIcon={ScanEye} className="h-4 w-4" /></OverlayAction>}
-                {!readOnly && <OverlayAction label={`Replace ${slot.label}`} onClick={openPicker}><MorphIcon icon={RefreshCcw} className="h-4 w-4" /></OverlayAction>}
-                {!readOnly && <OverlayAction label={`Remove ${slot.label}`} onClick={onRemove} danger><MorphIcon icon={Trash2} className="h-4 w-4" /></OverlayAction>}
-              </div>
-            )}
+            {hasActions && (<div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/55 opacity-0 transition-opacity duration-brand group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 pointer-coarse:bg-black/35">
+                {onPreview && <OverlayAction label={t('Preview {label}', { label: t(slot.label) })} onClick={onPreview}><MorphIcon icon={Eye} hoverIcon={ScanEye} className="h-4 w-4" /></OverlayAction>}
+                {!readOnly && <OverlayAction label={t('Replace {label}', { label: t(slot.label) })} onClick={openPicker}><MorphIcon icon={RefreshCcw} className="h-4 w-4" /></OverlayAction>}
+                {!readOnly && <OverlayAction label={t('Remove {label}', { label: t(slot.label) })} onClick={onRemove} danger><MorphIcon icon={Trash2} className="h-4 w-4" /></OverlayAction>}
+              </div>)}
           </div>
 
-          <p className="mt-2 truncate text-center text-xs font-medium text-text">{slot.label}</p>
+          <p className="mt-2 truncate text-center text-xs font-medium text-text">{t(slot.label)}</p>
           <p className="truncate text-center text-[10px] text-text-muted" title={slotFile.file.name}>{slotFile.file.name}</p>
-          {isSuccess && (
-            <p className="mt-0.5 flex items-center justify-center gap-1 text-[10px] font-medium text-green-700">
+          {isSuccess && (<p className="mt-0.5 flex items-center justify-center gap-1 text-[10px] font-medium text-green-700">
               <MorphIcon icon={Check} className="h-3 w-3" />
-              Uploaded{size ? ` · ${size}` : ''}
-            </p>
-          )}
-          {isUploading && (
-            <>
+              {t('Uploaded{value}', { value: size ? ` · ${size}` : '' })}
+            </p>)}
+          {isUploading && (<>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border">
                 <div className="h-full bg-primary transition-all duration-brand" style={{ width: `${slotFile.progress}%` }} />
               </div>
-              <p className="mt-0.5 text-center text-[10px] text-text-muted">Uploading… {Math.round(slotFile.progress)}%</p>
-            </>
-          )}
-          {!readOnly && isError && (
-            <div className="mt-2 flex flex-col items-center gap-1">
-              <p className="text-center text-[10px] text-red-600">{slotFile.error ?? 'Upload failed'}</p>
+              <p className="mt-0.5 text-center text-[10px] text-text-muted">{t('Uploading… {value}%', { value: Math.round(slotFile.progress) })}</p>
+            </>)}
+          {!readOnly && isError && (<div className="mt-2 flex flex-col items-center gap-1">
+              <p className="text-center text-[10px] text-red-600">{slotFile.error ?? t('Upload failed')}</p>
               <button
                 type="button"
                 onClick={(e) => {
@@ -199,25 +179,17 @@ export function UploadSlotCard({
                 className="inline-flex items-center gap-1 rounded border border-red-300 px-2 py-0.5 text-[10px] font-medium text-red-600 transition-colors hover:bg-red-50"
               >
                 <MorphIcon icon={RotateCcw} hoverIcon={RefreshCcw} className="h-3 w-3" />
-                Retry
+                {t('Retry')}
               </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          {slot.illustrationSrc ? (
-            <img src={slot.illustrationSrc} alt="" className="h-24 w-full object-contain" />
-          ) : (
-            <SlotIcon type={slot.icon} />
-          )}
+            </div>)}
+        </div>) : (<>
+          {slot.illustrationSrc ? (<img src={slot.illustrationSrc} alt="" className="h-24 w-full object-contain" />) : (<SlotIcon type={slot.icon} />)}
           <p className="mt-2 text-center text-xs font-medium text-text">
-            {slot.label}
+            {t(slot.label)}
             {slot.required && <span className="text-red-500"> *</span>}
           </p>
-          {!readOnly && <p className="mt-0.5 text-center text-[10px] text-text-muted">Click or drag a file here</p>}
-        </>
-      )}
+          {!readOnly && <p className="mt-0.5 text-center text-[10px] text-text-muted">{t('Click or drag a file here')}</p>}
+        </>)}
       {rejectMessage && <p role="alert" className="mt-1.5 text-center text-[10px] text-red-600">{rejectMessage}</p>}
     </div>
   )

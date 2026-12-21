@@ -5,8 +5,10 @@ import { signIn } from 'next-auth/react'
 import { CircleX, X } from 'lucide'
 import { DoctorRegistration } from './auth/DoctorRegistration'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { useT } from '@/lib/i18n/client'
 
 export function AuthModal({ onClose, onSignedIn }: { onClose: () => void; onSignedIn: () => void }) {
+  const t = useT()
   const [mode, setMode] = useState<'signin' | 'register'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -17,7 +19,7 @@ export function AuthModal({ onClose, onSignedIn }: { onClose: () => void; onSign
     const username = credentials.email.trim()
     const result = await signIn('credentials', { username: username.includes('@') ? username.toLowerCase() : username, password: credentials.password, redirect: false })
     if (!result?.ok || result.error) {
-      setError('Invalid email or password.')
+      setError(t('Invalid email or password.'))
       return
     }
     onSignedIn()
@@ -28,7 +30,7 @@ export function AuthModal({ onClose, onSignedIn }: { onClose: () => void; onSign
     setError(null)
     setLoading(true)
     try { await signInDoctor() }
-    catch { setError('Unable to sign in. Please try again.') }
+    catch { setError(t('Unable to sign in. Please try again.')) }
     finally { setLoading(false) }
   }
 
@@ -36,16 +38,16 @@ export function AuthModal({ onClose, onSignedIn }: { onClose: () => void; onSign
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-card border border-border bg-surface p-6">
         <div className="mb-5 flex items-start justify-between gap-4">
-          <div><h2 id="account-modal-title" className="text-lg font-semibold text-text">{mode === 'signin' ? 'Sign in to submit your order' : 'Create your account'}</h2><p className="mt-1 text-sm text-text-muted">Your completed order will stay here while you sign in.</p></div>
-          <button type="button" onClick={onClose} className="rounded p-1 text-text-muted hover:bg-bg hover:text-text" aria-label="Close sign in"><MorphIcon icon={X} hoverIcon={CircleX} className="h-5 w-5" /></button>
+          <div><h2 id="account-modal-title" className="text-lg font-semibold text-text">{mode === 'signin' ? t('Sign in to submit your order') : t('Create your account')}</h2><p className="mt-1 text-sm text-text-muted">{t('Your completed order will stay here while you sign in.')}</p></div>
+          <button type="button" onClick={onClose} className="rounded p-1 text-text-muted hover:bg-bg hover:text-text" aria-label={t('Close sign in')}><MorphIcon icon={X} hoverIcon={CircleX} className="h-5 w-5" /></button>
         </div>
         {mode === 'register' ? <DoctorRegistration compact /> : <form onSubmit={submit} className="space-y-4">
-          <Field label="Email" type="email" value={email} onChange={setEmail} required />
-          <Field label="Password" type="password" value={password} onChange={setPassword} required minLength={8} />
+          <Field label={t('Email')} type="email" value={email} onChange={setEmail} required />
+          <Field label={t('Password')} type="password" value={password} onChange={setPassword} required minLength={8} />
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-          <button type="submit" disabled={loading} className="w-full rounded-card bg-primary py-3 text-sm font-semibold text-white hover:bg-[#e06d15] disabled:opacity-60">{loading ? 'Please wait...' : 'Sign In and Continue'}</button>
+          <button type="submit" disabled={loading} className="w-full rounded-card bg-primary py-3 text-sm font-semibold text-white hover:bg-[#e06d15] disabled:opacity-60">{loading ? t('Please wait...') : t('Sign In and Continue')}</button>
         </form>}
-        <button type="button" onClick={() => { setMode(mode === 'signin' ? 'register' : 'signin'); setError(null) }} className="mt-4 w-full text-center text-sm font-medium text-text hover:underline">{mode === 'signin' ? 'New to BrightArk? Create an account' : 'Already registered? Sign in'}</button>
+        <button type="button" onClick={() => { setMode(mode === 'signin' ? 'register' : 'signin'); setError(null) }} className="mt-4 w-full text-center text-sm font-medium text-text hover:underline">{mode === 'signin' ? t('New to BrightArk? Create an account') : t('Already registered? Sign in')}</button>
       </div>
     </div>
   )

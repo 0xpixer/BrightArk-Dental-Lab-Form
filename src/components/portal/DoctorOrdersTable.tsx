@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { StatusBadge } from '@/components/admin/StatusBadge'
 import { isOrderStatusOverdue, ORDER_STATUS_OPTIONS } from '@/lib/orderStatus'
 import HScroll from '@/components/ui/HScroll'
+import { dateLocale } from '@/lib/i18n/dates'
+import { useT } from '@/lib/i18n/client'
 
 interface Order {
   id: number
@@ -35,6 +37,7 @@ const treatmentLabels: Record<string, string> = {
 }
 
 export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: string }) {
+  const t = useT()
   const [orders, setOrders] = useState<Order[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -55,11 +58,11 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
     const draftsData = await draftsResponse.json()
 
     if (!ordersResponse.ok) {
-      setError(ordersData.error ?? 'Unable to load orders')
+      setError(t(ordersData.error ?? t('Unable to load orders')))
       return
     }
     if (!draftsResponse.ok) {
-      setError(draftsData.error ?? 'Unable to load drafts')
+      setError(t(draftsData.error ?? t('Unable to load drafts')))
       return
     }
 
@@ -68,10 +71,10 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
   }, [])
 
   const deleteDraft = useCallback(async (id: number) => {
-    if (!confirm('Delete this draft? This cannot be undone.')) return
+    if (!confirm(t('Delete this draft? This cannot be undone.'))) return
     const response = await fetch(`/api/portal/drafts/${id}`, { method: 'DELETE' })
     if (!response.ok) {
-      setError('Unable to delete draft')
+      setError(t('Unable to delete draft'))
       return
     }
     setDrafts((current) => current.filter((draft) => draft.id !== id))
@@ -83,11 +86,11 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
     <>
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-text">Orders</h1>
-          <p className="mt-1 text-sm text-text-muted">Orders and saved work for your clinic.</p>
+          <h1 className="text-xl font-semibold text-text">{t('Orders')}</h1>
+          <p className="mt-1 text-sm text-text-muted">{t('Orders and saved work for your clinic.')}</p>
         </div>
         <Link href="/portal/orders/new" className="inline-flex min-h-11 shrink-0 items-center rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-[#e06d15] md:min-h-0">
-          New Order
+          {t('New Order')}
         </Link>
       </div>
 
@@ -95,52 +98,47 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
 
       <section className="mb-6 overflow-hidden rounded-card border border-border bg-surface">
         <div className="border-b border-border bg-bg px-4 py-3">
-          <h2 className="text-sm font-semibold text-text">Saved Drafts</h2>
+          <h2 className="text-sm font-semibold text-text">{t('Saved Drafts')}</h2>
         </div>
-        {drafts.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-text-muted">No saved drafts yet.</p>
-        ) : (
-          <div className="divide-y divide-border">
+        {drafts.length === 0 ? (<p className="px-4 py-6 text-sm text-text-muted">{t('No saved drafts yet.')}</p>) : (<div className="divide-y divide-border">
             {drafts.map((draft) => (
               <div key={draft.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-text">{draft.formData.patient || 'Untitled case'}</p>
+                  <p className="text-sm font-medium text-text">{draft.formData.patient || t('Untitled case')}</p>
                   <p className="mt-0.5 text-xs text-text-muted">
-                    {treatmentLabels[draft.formData.treatmentCategory ?? ''] ?? 'Treatment not selected'}
-                    {' - '}Saved {new Date(draft.updatedAt).toLocaleString()}
+                    {t('{value} - Saved {value2}', { value: t(treatmentLabels[draft.formData.treatmentCategory ?? '']) ?? t('Treatment not selected'), value2: new Date(draft.updatedAt).toLocaleString(dateLocale(t, undefined)) })}
                   </p>
                 </div>
-                <Link href={`/portal/drafts/${draft.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-text hover:underline md:min-h-0">Continue</Link>
-                <button type="button" onClick={() => deleteDraft(draft.id)} className="inline-flex min-h-11 items-center text-sm text-text-muted hover:text-red-600 md:min-h-0">Delete</button>
+                <Link href={`/portal/drafts/${draft.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-text hover:underline md:min-h-0">{t('Continue')}</Link>
+                <button type="button" onClick={() => deleteDraft(draft.id)} className="inline-flex min-h-11 items-center text-sm text-text-muted hover:text-red-600 md:min-h-0">{t('Delete')}</button>
               </div>
             ))}
-          </div>
-        )}
+          </div>)}
       </section>
 
       <div className="overflow-hidden rounded-card border border-border bg-surface md:hidden">
         <div className="flex items-center justify-between gap-3 border-b border-border bg-bg px-4 py-2">
-          <h2 className="text-sm font-semibold text-text">Orders</h2>
-          <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter orders by status" className="h-11 min-w-0 max-w-[60%] rounded border border-border bg-surface px-2 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10">
-            <option value="all">All statuses</option>
-            {ORDER_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            <option value="overdue">Overdue</option>
+          <h2 className="text-sm font-semibold text-text">{t('Orders')}</h2>
+          <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t('Filter orders by status')} className="h-11 min-w-0 max-w-[60%] rounded border border-border bg-surface px-2 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10">
+            <option value="all">{t('All statuses')}</option>
+            {ORDER_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+            <option value="overdue">{t('Overdue')}</option>
           </select>
         </div>
-        {filteredOrders.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No matching orders.</p> : <ul className="divide-y divide-border">
+        {filteredOrders.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">{t('No matching orders.')}</p> : <ul className="divide-y divide-border">
           {filteredOrders.map((order) => (
             <li key={order.id}>
               <Link href={`/portal/orders/${order.id}`} className="block px-4 py-3 active:bg-bg">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-text">{order.patientName}</p>
-                    <p className="mt-0.5 inline-flex items-center gap-2 text-xs text-text-muted">{order.orderNo}{order.hasUnreadMessage && <span className="h-2.5 w-2.5 rounded-full bg-red-500" title="New message"><span className="sr-only">New message</span></span>}</p>
+                    <p className="mt-0.5 inline-flex items-center gap-2 text-xs text-text-muted">{order.orderNo}{order.hasUnreadMessage && <span className="h-2.5 w-2.5 rounded-full bg-red-500" title={t('New message')}><span className="sr-only">{t('New message')}</span></span>}</p>
                   </div>
                   <StatusBadge status={order.status} />
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3 text-xs text-text-muted">
-                  <span className="truncate">{order.treatmentType ?? '—'}</span>
-                  <span className="shrink-0">{new Date(order.createdAt).toLocaleDateString()}</span>
+                  <span className="truncate">{t(order.treatmentType) ?? '—'}</span>
+                  <span className="shrink-0">{new Date(order.createdAt).toLocaleDateString(dateLocale(t, undefined))}</span>
                 </div>
               </Link>
             </li>
@@ -152,31 +150,29 @@ export function DoctorOrdersTable({ initialStatus = 'all' }: { initialStatus?: s
         <HScroll><table className="w-full">
           <thead className="border-b border-border bg-bg">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">Order</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">Patient</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">Treatment</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">{t('Order')}</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">{t('Patient')}</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">{t('Treatment')}</th>
               <th className="px-4 py-2 text-left text-xs font-semibold uppercase text-text-muted">
-                <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter orders by status" className="min-w-32 rounded border border-border bg-surface px-2 py-1 text-xs font-medium normal-case text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10">
-                  <option value="all">All statuses</option>
-                  {ORDER_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  <option value="overdue">Overdue</option>
+                <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t('Filter orders by status')} className="min-w-32 rounded border border-border bg-surface px-2 py-1 text-xs font-medium normal-case text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10">
+                  <option value="all">{t('All statuses')}</option>
+                  {ORDER_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+                  <option value="overdue">{t('Overdue')}</option>
                 </select>
               </th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">Submitted</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted"><span className="sr-only">Actions</span></th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted">{t('Submitted')}</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-text-muted"><span className="sr-only">{t('Actions')}</span></th>
             </tr>
           </thead>
           <tbody>
-            {filteredOrders.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-text-muted">No matching orders.</td></tr>
-            ) : filteredOrders.map((order) => (
+            {filteredOrders.length === 0 ? (<tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-text-muted">{t('No matching orders.')}</td></tr>) : filteredOrders.map((order) => (
               <tr key={order.id} className="border-b border-border last:border-0">
-                <td className="px-4 py-3 text-sm font-medium"><span className="inline-flex items-center gap-2">{order.orderNo}{order.hasUnreadMessage && <span className="h-2.5 w-2.5 rounded-full bg-red-500" title="New message"><span className="sr-only">New message</span></span>}</span></td>
+                <td className="px-4 py-3 text-sm font-medium"><span className="inline-flex items-center gap-2">{order.orderNo}{order.hasUnreadMessage && <span className="h-2.5 w-2.5 rounded-full bg-red-500" title={t('New message')}><span className="sr-only">{t('New message')}</span></span>}</span></td>
                 <td className="px-4 py-3 text-sm">{order.patientName}</td>
-                <td className="px-4 py-3 text-sm text-text-muted">{order.treatmentType ?? '—'}</td>
+                <td className="px-4 py-3 text-sm text-text-muted">{t(order.treatmentType) ?? '—'}</td>
                 <td className="px-4 py-3"><StatusBadge status={order.status} /></td>
-                <td className="px-4 py-3 text-sm text-text-muted">{new Date(order.createdAt).toLocaleDateString()}</td>
-                <td className="px-4 py-3 text-right"><Link href={`/portal/orders/${order.id}`} className="text-sm font-medium text-text hover:underline">View</Link></td>
+                <td className="px-4 py-3 text-sm text-text-muted">{new Date(order.createdAt).toLocaleDateString(dateLocale(t, undefined))}</td>
+                <td className="px-4 py-3 text-right"><Link href={`/portal/orders/${order.id}`} className="text-sm font-medium text-text hover:underline">{t('View')}</Link></td>
               </tr>
             ))}
           </tbody>

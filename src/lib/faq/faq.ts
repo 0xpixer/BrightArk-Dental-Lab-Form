@@ -3,7 +3,7 @@
  * blank-line separated paragraphs, and lines starting with "- " render as a bullet list.
  * `slug` points at the Academy article the answer comes from.
  */
-export interface FaqItem { q: string; a: string; slug?: string }
+export interface FaqItem { q: string; a: string; slug?: string; /** English text of a translated item, so English terms still find it. */ english?: string }
 export interface FaqCategory { id: string; title: string; items: FaqItem[] }
 
 export const FAQ: FaqCategory[] = [
@@ -332,10 +332,12 @@ Upload everything with the case through the Order Portal.` },
   },
 ]
 
-const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'are', 'to', 'do', 'does', 'i', 'my', 'of', 'for', 'in', 'on', 'and', 'or', 'can', 'what', 'how', 'when', 'why', 'which', 'should', 'with', 'it'])
+const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'are', 'to', 'do', 'does', 'i', 'my', 'of', 'for', 'in', 'on', 'and', 'or', 'can', 'what', 'how', 'when', 'why', 'which', 'should', 'with', 'it',
+  // Indonesian
+  'apa', 'apakah', 'itu', 'saja', 'bagaimana', 'cara', 'berapa', 'kapan', 'mengapa', 'saya', 'untuk', 'dan', 'atau', 'di', 'yang', 'dengan', 'pada', 'saat', 'dari', 'ke'])
 
 export function normalizeFaqText(text: string): string {
-  return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+  return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 /** Edit distance, capped: returns max + 1 as soon as the distance must exceed max. */
@@ -382,7 +384,7 @@ export function searchFaq(query: string, categories: FaqCategory[] = FAQ): FaqRe
   for (const category of categories) {
     for (const item of category.items) {
       const question = normalizeFaqText(item.q)
-      const rest = normalizeFaqText(`${category.title} ${item.a}`)
+      const rest = normalizeFaqText(`${category.title} ${item.a} ${item.english ?? ''}`)
       const questionWords = question.split(' ')
       const restWords = rest.split(' ')
       let score = 0

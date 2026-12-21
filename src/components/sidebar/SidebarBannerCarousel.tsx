@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { BannerMedia } from './BannerMedia'
+import { useT } from '@/lib/i18n/client'
 
 interface Banner {
   id: number
@@ -11,6 +12,7 @@ interface Banner {
 }
 
 export function SidebarBannerCarousel() {
+  const t = useT()
   const [banners, setBanners] = useState<Banner[]>([])
   const [activeIndex, setActiveIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -40,8 +42,8 @@ export function SidebarBannerCarousel() {
         ? <a href={banner.linkUrl} target="_blank" rel="noopener noreferrer" className="block h-full w-full" aria-label={banner.altText}>{image}</a>
         : image}
     </div>
-    {banners.length > 1 && <div className="flex justify-center gap-1" aria-label="Banner navigation">
-      {banners.map((item, index) => <button key={item.id} type="button" onClick={() => setActiveIndex(index)} aria-label={`Show banner ${index + 1}`} aria-current={index === activeIndex} className={`h-1.5 rounded-full transition-[width,background-color] ${index === activeIndex ? 'w-4 bg-primary' : 'w-1.5 bg-border'}`} />)}
+    {banners.length > 1 && <div className="flex justify-center gap-1" aria-label={t('Banner navigation')}>
+      {banners.map((item, index) => <button key={item.id} type="button" onClick={() => setActiveIndex(index)} aria-label={t('Show banner {value}', { value: index + 1 })} aria-current={index === activeIndex} className={`h-1.5 rounded-full transition-[width,background-color] ${index === activeIndex ? 'w-4 bg-primary' : 'w-1.5 bg-border'}`} />)}
     </div>}
   </div>
 }

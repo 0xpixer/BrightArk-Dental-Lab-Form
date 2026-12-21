@@ -35,6 +35,10 @@ import { IDESIGN_PROGRESS_COLORS, IDESIGN_PROGRESS_OPTIONS, IDESIGN_PROGRESS_STY
 import { ORDER_STATUS_CHART_COLORS, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, ORDER_STATUS_STYLES } from '@/lib/orderStatus'
 import type { CurrencyAmount, PartnerCaseItem, PartnerLabItem, PartnerWearItem, TrendPoint } from '@/lib/overview/partner'
 import HScroll from '@/components/ui/HScroll'
+import { dateLocale, localizeDateLabel } from '@/lib/i18n/dates'
+import { english, type Translate } from '@/lib/i18n/translate'
+import { translateActivity } from '@/lib/i18n/activity'
+import { useT } from '@/lib/i18n/client'
 
 type Tab = 'aligners' | 'positioner' | 'lab'
 
@@ -96,21 +100,27 @@ export function formatMoney({ currency, amount }: CurrencyAmount) {
   return currency === '—' ? number : `${currency} ${number}`
 }
 
-export function relativeDate(value: string) {
-  const days = Math.floor((Date.now() - Date.parse(value)) / 86_400_000)
-  if (days <= 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  if (days < 7) return `${days} days ago`
-  return new Date(value).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+/** `relativeDate` inside a sentence: "yesterday", but "10 Dec" keeps its capital. */
+function relativeDateInline(value: string, t: Translate) {
+  const label = relativeDate(value, t)
+  return /^\d/.test(label) ? label : label.toLowerCase()
 }
 
-function shortDate(value: string | null) {
-  return value ? new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
+export function relativeDate(value: string, t: Translate = english) {
+  const days = Math.floor((Date.now() - Date.parse(value)) / 86_400_000)
+  if (days <= 0) return t('Today')
+  if (days === 1) return t('Yesterday')
+  if (days < 7) return t('{days} days ago', { days })
+  return new Date(value).toLocaleDateString(dateLocale(t), { day: 'numeric', month: 'short' })
 }
 
-function waitingLabel(value: string) {
+function shortDate(value: string | null, t: Translate) {
+  return value ? new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString(dateLocale(t), { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
+}
+
+function waitingLabel(value: string, t: Translate) {
   const days = Math.floor((Date.now() - Date.parse(value)) / 86_400_000)
-  return days <= 0 ? 'ready today' : `waiting ${days} ${days === 1 ? 'day' : 'days'}`
+  return days <= 0 ? t('ready today') : t('waiting {days} {plural}', { days, plural: days === 1 ? 'day' : 'days' })
 }
 
 function greeting() {
@@ -121,6 +131,7 @@ function greeting() {
 // ---------- main component ----------
 
 export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPaths; userName: string | null }) {
+  const t = useT()
   const [tab, setTab] = useState<Tab>('aligners')
   const [doctorId, setDoctorId] = useState('all')
   const [data, setData] = useState<AlignerPayload | LabPayload | null>(null)
@@ -152,10 +163,10 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
     try {
       const response = await fetch(`/api/overview/partner?${params}`, { cache: 'no-store' })
       const payload = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(payload.error ?? 'Unable to load the overview')
+      if (!response.ok) throw new Error(payload.error ?? t('Unable to load the overview'))
       setData(payload)
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load the overview')
+      setError(t(loadError instanceof Error ? loadError.message : t('Unable to load the overview')))
     } finally {
       setLoading(false)
     }
@@ -173,41 +184,37 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
       {/* Header */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Overview</p>
-          <h1 className="mt-1 text-2xl font-semibold leading-tight text-text sm:text-[28px]">{salutation}{displayName ? `, ${displayName}` : ''}</h1>
-          <p className="mt-1 text-sm text-text-muted">{isSales ? 'Here is what is happening across your doctors today.' : 'Here is what needs your attention today.'}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{t('Overview')}</p>
+          <h1 className="mt-1 text-2xl font-semibold leading-tight text-text sm:text-[28px]">{t(salutation)}{displayName ? `, ${displayName}` : ''}</h1>
+          <p className="mt-1 text-sm text-text-muted">{isSales ? t('Here is what is happening across your doctors today.') : t('Here is what needs your attention today.')}</p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-          {paths.newAligner && <Link href={paths.newAligner} className="inline-flex h-11 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#e06d15] sm:h-10"><MorphIcon icon={Plus} className="h-4 w-4" /><span className="truncate"><span className="sm:hidden">Aligner Order</span><span className="hidden sm:inline">New Aligner Order</span></span></Link>}
-          {paths.newLab && <Link href={paths.newLab} className="inline-flex h-11 items-center justify-center gap-2 rounded-card bg-text px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-700 sm:h-10"><MorphIcon icon={Plus} className="h-4 w-4" /><span className="truncate"><span className="sm:hidden">Lab Order</span><span className="hidden sm:inline">New Lab Order</span></span></Link>}
+          {paths.newAligner && <Link href={paths.newAligner} className="inline-flex h-11 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#e06d15] sm:h-10"><MorphIcon icon={Plus} className="h-4 w-4" /><span className="truncate"><span className="sm:hidden">{t('Aligner Order')}</span><span className="hidden sm:inline">{t('New Aligner Order')}</span></span></Link>}
+          {paths.newLab && <Link href={paths.newLab} className="inline-flex h-11 items-center justify-center gap-2 rounded-card bg-text px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-700 sm:h-10"><MorphIcon icon={Plus} className="h-4 w-4" /><span className="truncate"><span className="sm:hidden">{t('Lab Order')}</span><span className="hidden sm:inline">{t('New Lab Order')}</span></span></Link>}
         </div>
       </header>
 
       {/* Tabs + doctor filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav className="grid grid-cols-3 rounded-card border border-border bg-surface p-1 sm:inline-grid sm:w-auto" aria-label="Overview section">
+        <nav className="grid grid-cols-3 rounded-card border border-border bg-surface p-1 sm:inline-grid sm:w-auto" aria-label={t('Overview section')}>
           {([['aligners', 'Clear Aligners'], ['positioner', 'Occlusal Positioner'], ['lab', 'Dental Lab']] as const).map(([value, label]) => (
-            <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`min-h-10 rounded px-2 text-[13px] font-semibold transition-colors sm:min-h-9 sm:px-5 sm:text-sm ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{label}</button>
+            <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`min-h-10 rounded px-2 text-[13px] font-semibold transition-colors sm:min-h-9 sm:px-5 sm:text-sm ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{t(label)}</button>
           ))}
         </nav>
-        {isSales && data && (
-          <label className="flex items-center gap-2 text-xs font-medium text-text-muted">
+        {isSales && data && (<label className="flex items-center gap-2 text-xs font-medium text-text-muted">
             <MorphIcon icon={Stethoscope} className="h-4 w-4 shrink-0" />
-            <span className="sr-only sm:not-sr-only">Doctor</span>
+            <span className="sr-only sm:not-sr-only">{t('Doctor')}</span>
             <select value={doctorId} onChange={(event) => setDoctorId(event.target.value)} className="h-10 w-full min-w-0 rounded-card border border-border bg-surface px-3 text-sm text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10 sm:w-56">
-              <option value="all">All my doctors ({data.doctors.length})</option>
+              <option value="all">{t('All my doctors ({doctors})', { doctors: data.doctors.length })}</option>
               {data.doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
             </select>
-          </label>
-        )}
+          </label>)}
       </div>
 
-      {error && (
-        <div role="alert" className="flex items-center justify-between gap-4 rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {error && (<div role="alert" className="flex items-center justify-between gap-4 rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <span>{error}</span>
-          <button type="button" onClick={() => void load()} className="grid h-9 w-9 place-items-center rounded hover:bg-red-100" title="Retry"><MorphIcon icon={RefreshCw} className="h-4 w-4" /><span className="sr-only">Retry</span></button>
-        </div>
-      )}
+          <button type="button" onClick={() => void load()} className="grid h-9 w-9 place-items-center rounded hover:bg-red-100" title={t('Retry')}><MorphIcon icon={RefreshCw} className="h-4 w-4" /><span className="sr-only">{t('Retry')}</span></button>
+        </div>)}
 
       {data && <FinanceBanner finance={data.finance} href={paths.finance} />}
 
@@ -217,7 +224,7 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
 
       {isSales && data && data.doctorSummaries.length > 0 && <DoctorTable doctors={data.doctorSummaries} onSelect={(id) => setDoctorId(String(id))} />}
 
-      {data && <p className="text-right text-[11px] text-text-muted">Updated {new Date(data.generatedAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</p>}
+      {data && <p className="text-right text-[11px] text-text-muted">{t('Updated {value}', { value: new Date(data.generatedAt).toLocaleTimeString(dateLocale(t), { hour: 'numeric', minute: '2-digit' }) })}</p>}
     </div>
   )
 }
@@ -249,7 +256,8 @@ export function CountBadge({ value, tone = 'neutral' }: { value: number; tone?: 
 }
 
 export function ViewAll({ href, label = 'View all' }: { href: string; label?: string }) {
-  return <Link href={href} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-card px-2 text-xs font-semibold text-text-muted transition-colors hover:bg-bg hover:text-text">{label}<MorphIcon icon={ChevronRight} className="h-3.5 w-3.5" /></Link>
+  const t = useT()
+  return <Link href={href} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-card px-2 text-xs font-semibold text-text-muted transition-colors hover:bg-bg hover:text-text">{t(label)}<MorphIcon icon={ChevronRight} className="h-3.5 w-3.5" /></Link>
 }
 
 export function KpiCard({ label, value, hint, icon, href, onClick, accent = false, loading }: { label: string; value: ReactNode; hint?: ReactNode; icon: IconNode; href?: string; onClick?: () => void; accent?: boolean; loading: boolean }) {
@@ -298,6 +306,7 @@ export function RowLink({ href, title, subtitle, trailing }: { href: string; tit
 const financeHref = financeTabHref
 
 function FinanceBanner({ finance, href }: { finance: BasePayload['finance']; href: string }) {
+  const t = useT()
   if (finance.unpaidCount === 0) return null
   const overdue = finance.overdueCount > 0
   const amounts = finance.locked ? 'Open Finance to see the amounts' : (overdue ? finance.overdue : finance.unpaid).map(formatMoney).join(' · ')
@@ -306,17 +315,18 @@ function FinanceBanner({ finance, href }: { finance: BasePayload['finance']; hre
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${overdue ? 'bg-red-500 text-white' : 'bg-bg text-text'}`}><MorphIcon icon={overdue ? TriangleAlert : Wallet} className="h-4 w-4" /></span>
       <div className="min-w-0 flex-1">
         <p className={`text-sm font-semibold ${overdue ? 'text-red-700' : 'text-text'}`}>
-          {overdue ? `${finance.overdueCount} overdue ${finance.overdueCount === 1 ? 'payment' : 'payments'}` : `${finance.unpaidCount} unpaid ${finance.unpaidCount === 1 ? 'invoice' : 'invoices'}`}
+          {overdue ? t('{overdueCount} overdue {plural}', { overdueCount: finance.overdueCount, plural: finance.overdueCount === 1 ? 'payment' : 'payments' }) : t('{unpaidCount} unpaid {plural}', { unpaidCount: finance.unpaidCount, plural: finance.unpaidCount === 1 ? 'invoice' : 'invoices' })}
         </p>
-        <p className={`truncate text-xs ${overdue ? 'text-red-600' : 'text-text-muted'}`}>{amounts}{overdue && finance.unpaidCount > finance.overdueCount ? ` · ${finance.unpaidCount} unpaid in total` : ''}</p>
+        <p className={`truncate text-xs ${overdue ? 'text-red-600' : 'text-text-muted'}`}>{amounts}{overdue && finance.unpaidCount > finance.overdueCount ? t(' · {unpaidCount} unpaid in total', { unpaidCount: finance.unpaidCount }) : ''}</p>
       </div>
-      <span className="hidden items-center gap-1 text-xs font-semibold text-text sm:inline-flex">Open Finance<MorphIcon icon={ArrowRight} className="h-3.5 w-3.5" /></span>
+      <span className="hidden items-center gap-1 text-xs font-semibold text-text sm:inline-flex">{t('Open Finance')}<MorphIcon icon={ArrowRight} className="h-3.5 w-3.5" /></span>
       <MorphIcon icon={ChevronRight} className="h-4 w-4 text-text-muted sm:hidden" />
     </Link>
   )
 }
 
 export function TrendBars({ points, loading, unit }: { points: TrendPoint[]; loading: boolean; unit: string }) {
+  const t = useT()
   const max = Math.max(1, ...points.map((point) => point.count))
   const last = points.at(-1)
   return (
@@ -334,12 +344,12 @@ export function TrendBars({ points, loading, unit }: { points: TrendPoint[]; loa
                   <div
                     className={`relative w-full max-w-10 rounded-t-md transition-[height] duration-500 ${loading ? 'h-1/2 animate-pulse bg-border' : current ? 'bg-primary' : 'bg-text'}`}
                     style={loading ? undefined : { height: point.count ? `${Math.max(6, point.count / max * 100)}%` : '3px', opacity: point.count ? 1 : 0.35 }}
-                    title={`${point.label}: ${point.count} ${unit}`}
+                    title={`${localizeDateLabel(t, point.label)}: ${point.count} ${t(unit)}`}
                   >
                     {!loading && <span className={`absolute inset-x-0 -top-5 text-center text-[11px] font-semibold tabular-nums ${current ? 'text-primary' : 'text-text'}`}>{point.count}</span>}
                   </div>
                 </div>
-                <span className="h-4 text-[11px] text-text-muted">{point.label}</span>
+                <span className="h-4 text-[11px] text-text-muted">{localizeDateLabel(t, point.label)}</span>
               </div>
             )
           })}
@@ -351,11 +361,12 @@ export function TrendBars({ points, loading, unit }: { points: TrendPoint[]; loa
 
 /** Horizontal stacked bar with a tappable legend. Works at any width. */
 export function StackedDistribution({ segments, total, loading, hrefFor }: { segments: Array<{ key: string; label: string; count: number; color: string }>; total: number; loading: boolean; hrefFor?: (key: string) => string }) {
+  const t = useT()
   return (
     <div>
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-bg">
         {!loading && total > 0 && segments.filter((segment) => segment.count > 0).map((segment) => (
-          <span key={segment.key} className="h-full transition-[width] duration-500 first:rounded-l-full last:rounded-r-full" style={{ width: `${segment.count / total * 100}%`, backgroundColor: segment.color }} title={`${segment.label}: ${segment.count}`} />
+          <span key={segment.key} className="h-full transition-[width] duration-500 first:rounded-l-full last:rounded-r-full" style={{ width: `${segment.count / total * 100}%`, backgroundColor: segment.color }} title={`${t(segment.label)}: ${segment.count}`} />
         ))}
         {loading && <span className="h-full w-full animate-pulse bg-border" />}
       </div>
@@ -363,7 +374,7 @@ export function StackedDistribution({ segments, total, loading, hrefFor }: { seg
         {segments.map((segment) => {
           const content = <>
             <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: segment.color, opacity: segment.count ? 1 : 0.35 }} />
-            <span className={`min-w-0 flex-1 truncate ${segment.count ? 'text-text' : 'text-text-muted'}`}>{segment.label}</span>
+            <span className={`min-w-0 flex-1 truncate ${segment.count ? 'text-text' : 'text-text-muted'}`}>{t(segment.label)}</span>
             <span className="font-semibold tabular-nums text-text">{loading ? '—' : segment.count}</span>
           </>
           return (
@@ -382,10 +393,12 @@ export function StackedDistribution({ segments, total, loading, hrefFor }: { seg
 // ---------- Clear Aligners tab ----------
 
 export function ProgressPill({ progress }: { progress: string }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${IDESIGN_PROGRESS_STYLES[progress] ?? 'border-border bg-bg text-text'}`}>{progress}</span>
+  const t = useT()
+  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${IDESIGN_PROGRESS_STYLES[progress] ?? 'border-border bg-bg text-text'}`}>{t(progress)}</span>
 }
 
 function AlignerTab({ positioner, data, loading, paths, reload }: { positioner: boolean; data: AlignerPayload | null; loading: boolean; paths: PartnerOverviewPaths; reload: () => Promise<void> }) {
+  const t = useT()
   const ordersHref = positioner ? paths.positionerOrders : paths.alignerOrders
   const aligners = data?.aligners
   const totals = aligners?.totals
@@ -396,70 +409,58 @@ function AlignerTab({ positioner, data, loading, paths, reload }: { positioner: 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint={totals?.awaitingApproval ? 'Plans ready for review' : 'Nothing waiting'} icon={ClipboardCheck} href={ordersHref} accent={Boolean(totals?.awaitingApproval)} loading={loading} />
-        <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.wearing ?? 0} currently wearing`} icon={Layers} href={ordersHref} loading={loading} />
-        <KpiCard label="New this month" value={totals?.newThisMonth ?? 0} hint={`${totals?.completed ?? 0} completed overall`} icon={Sparkles} href={ordersHref} loading={loading} />
-        <KpiCard label="Approved this month" value={totals?.approvedThisMonth ?? 0} hint={`${totals?.approvedLastMonth ?? 0} last month`} icon={BadgeCheck} href={ordersHref} loading={loading} />
-        <KpiCard label="Unpaid" value={data?.finance.unpaidCount ?? 0} hint={unpaid.length ? unpaid.map(formatMoney).join(' · ') : 'All settled'} icon={Wallet} href={financeHref(paths.finance, data?.finance.tab)} loading={loading} />
+        <KpiCard label={t('To approve')} value={totals?.awaitingApproval ?? 0} hint={totals?.awaitingApproval ? t('Plans ready for review') : t('Nothing waiting')} icon={ClipboardCheck} href={ordersHref} accent={Boolean(totals?.awaitingApproval)} loading={loading} />
+        <KpiCard label={t('Active cases')} value={totals?.active ?? 0} hint={t('{value} currently wearing', { value: totals?.wearing ?? 0 })} icon={Layers} href={ordersHref} loading={loading} />
+        <KpiCard label={t('New this month')} value={totals?.newThisMonth ?? 0} hint={t('{value} completed overall', { value: totals?.completed ?? 0 })} icon={Sparkles} href={ordersHref} loading={loading} />
+        <KpiCard label={t('Approved this month')} value={totals?.approvedThisMonth ?? 0} hint={t('{value} last month', { value: totals?.approvedLastMonth ?? 0 })} icon={BadgeCheck} href={ordersHref} loading={loading} />
+        <KpiCard label={t('Unpaid')} value={data?.finance.unpaidCount ?? 0} hint={unpaid.length ? unpaid.map(formatMoney).join(' · ') : t('All settled')} icon={Wallet} href={financeHref(paths.finance, data?.finance.tab)} loading={loading} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Needs your attention" subtitle={loading ? 'Loading…' : attention ? `${attention} ${attention === 1 ? 'case needs' : 'cases need'} an action` : 'You are all caught up'} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
-          {loading ? <ListSkeleton rows={4} /> : attention === 0 ? <EmptyState icon={CircleCheck} title="All caught up" body="New plans to review will appear here." /> : (
-            <div className="space-y-5">
-              {aligners!.awaitingApproval.length > 0 && (
-                <AttentionGroup title="Plans awaiting approval" count={totals!.awaitingApproval} tone="primary">
+        <Panel title={t('Needs your attention')} subtitle={loading ? t('Loading…') : attention ? t('{attention} {value} an action', { attention, value: attention === 1 ? t('case needs') : t('cases need') }) : t('You are all caught up')} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
+          {loading ? <ListSkeleton rows={4} /> : attention === 0 ? <EmptyState icon={CircleCheck} title={t('All caught up')} body={t('New plans to review will appear here.')} /> : (<div className="space-y-5">
+              {aligners!.awaitingApproval.length > 0 && (<AttentionGroup title={t('Plans awaiting approval')} count={totals!.awaitingApproval} tone="primary">
                   {aligners!.awaitingApproval.map((item) => <ApprovalRow key={item.id} item={item} detailHref={`${ordersHref}/${item.id}`} showDoctor={data!.role === 'sales'} onApproved={reload} />)}
-                </AttentionGroup>
-              )}
-              {aligners!.needsSchedule.length > 0 && (
-                <AttentionGroup title="Wear schedule not set" count={aligners!.needsScheduleCount}>
-                  {aligners!.needsSchedule.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo}{data!.role === 'sales' && item.doctorName ? ` · ${item.doctorName}` : ''}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">Set schedule</span>} />)}
-                </AttentionGroup>
-              )}
-              {aligners!.enteringInfo.length > 0 && (
-                <AttentionGroup title="Case information incomplete" count={aligners!.enteringInfoCount}>
-                  {aligners!.enteringInfo.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo} · updated {relativeDate(item.updatedAt).toLowerCase()}</>} trailing={<span className="hidden sm:inline-flex"><ProgressPill progress={item.latestProgress} /></span>} />)}
-                </AttentionGroup>
-              )}
-            </div>
-          )}
+                </AttentionGroup>)}
+              {aligners!.needsSchedule.length > 0 && (<AttentionGroup title={t('Wear schedule not set')} count={aligners!.needsScheduleCount}>
+                  {aligners!.needsSchedule.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo}{data!.role === 'sales' && item.doctorName ? ` · ${item.doctorName}` : ''}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">{t('Set schedule')}</span>} />)}
+                </AttentionGroup>)}
+              {aligners!.enteringInfo.length > 0 && (<AttentionGroup title={t('Case information incomplete')} count={aligners!.enteringInfoCount}>
+                  {aligners!.enteringInfo.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{t('{orderNo} · updated {value}', { orderNo: item.orderNo, value: relativeDateInline(item.updatedAt, t) })}</>} trailing={<span className="hidden sm:inline-flex"><ProgressPill progress={item.latestProgress} /></span>} />)}
+                </AttentionGroup>)}
+            </div>)}
         </Panel>
 
-        <Panel title="Wear progress" subtitle={positioner ? 'Patients finishing or changing sets within 7 days are flagged' : 'Patients changing aligners within 7 days are flagged'} icon={CalendarClock} action={<CountBadge value={aligners?.wearDueSoonCount ?? 0} tone="alert" />}>
-          {loading ? <ListSkeleton rows={4} /> : aligners!.wearing.length === 0 ? <EmptyState icon={Clock3} title={positioner ? 'No positioners being worn' : 'No active wear schedules'} body={positioner ? 'Each positioner is tracked for 3 months from delivery.' : 'Set a schedule after a case is delivered to track progress.'} /> : (
-            <ul className="space-y-1">
+        <Panel title={t('Wear progress')} subtitle={positioner ? t('Patients finishing or changing sets within 7 days are flagged') : t('Patients changing aligners within 7 days are flagged')} icon={CalendarClock} action={<CountBadge value={aligners?.wearDueSoonCount ?? 0} tone="alert" />}>
+          {loading ? <ListSkeleton rows={4} /> : aligners!.wearing.length === 0 ? <EmptyState icon={Clock3} title={positioner ? t('No positioners being worn') : t('No active wear schedules')} body={positioner ? t('Each positioner is tracked for 3 months from delivery.') : t('Set a schedule after a case is delivered to track progress.')} /> : (<ul className="space-y-1">
               {aligners!.wearing.map((item) => <WearRow key={item.id} positioner={positioner} item={item} href={`${ordersHref}/${item.id}`} />)}
-            </ul>
-          )}
+            </ul>)}
         </Panel>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Case pipeline" subtitle={`${totals?.all ?? 0} cases by current stage`} icon={Factory} action={<ViewAll href={ordersHref} />}>
+        <Panel title={t('Case pipeline')} subtitle={t('{value} cases by current stage', { value: totals?.all ?? 0 })} icon={Factory} action={<ViewAll href={ordersHref} />}>
           <StackedDistribution segments={pipelineSegments} total={totals?.all ?? 0} loading={loading} />
         </Panel>
-        <Panel title="Case volume" subtitle="New cases per month · last 6 months" icon={ChartColumn}>
+        <Panel title={t('Case volume')} subtitle={t('New cases per month · last 6 months')} icon={ChartColumn}>
           <TrendBars points={aligners?.trend ?? []} loading={loading} unit="cases" />
         </Panel>
       </div>
 
-      <Panel title="Recent activity" subtitle="Latest updates on your cases" icon={Activity}>
-        {loading ? <ListSkeleton rows={4} /> : (data!.activity.length === 0 ? <EmptyState icon={Activity} title="No activity yet" body="Plan uploads, approvals and status changes show up here." /> : (
-          <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-border">
+      <Panel title={t('Recent activity')} subtitle={t('Latest updates on your cases')} icon={Activity}>
+        {loading ? <ListSkeleton rows={4} /> : (data!.activity.length === 0 ? <EmptyState icon={Activity} title={t('No activity yet')} body={t('Plan uploads, approvals and status changes show up here.')} /> : (<ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-border">
             {data!.activity.map((item) => (
               <li key={item.id}>
                 <Link href={`${ordersHref}/${item.caseId}`} className="relative grid grid-cols-[32px_1fr] gap-3 rounded-card py-2 pr-2 transition-colors hover:bg-bg">
                   <span className={`relative z-[1] mt-0.5 grid h-8 w-8 place-items-center rounded-full border-2 border-surface ${item.eventType === 'plan_approved' ? 'bg-green-500 text-white' : item.eventType.includes('plan') ? 'bg-primary text-white' : 'bg-bg text-text'}`}><MorphIcon icon={item.eventType === 'plan_approved' ? CircleCheck : item.eventType.includes('plan') ? ClipboardCheck : Activity} className="h-3.5 w-3.5" /></span>
                   <div className="min-w-0">
-                    <p className="text-sm text-text"><span className="font-semibold">{item.patientName}</span><span className="text-text-muted"> · {item.detail}</span></p>
-                    <p className="mt-0.5 truncate text-[11px] text-text-muted">{item.orderNo} · {item.actorName} · {relativeDate(item.createdAt)}</p>
+                    <p className="text-sm text-text"><span className="font-semibold">{item.patientName}</span><span className="text-text-muted"> · {translateActivity(t, item.detail)}</span></p>
+                    <p className="mt-0.5 truncate text-[11px] text-text-muted">{item.orderNo} · {item.actorName} · {relativeDate(item.createdAt, t)}</p>
                   </div>
                 </Link>
               </li>
             ))}
-          </ol>
-        ))}
+          </ol>))}
       </Panel>
     </div>
   )
@@ -479,16 +480,17 @@ export function AttentionGroup({ title, count, tone = 'neutral', children }: { t
 }
 
 function ApprovalRow({ item, detailHref, showDoctor, onApproved }: { item: PartnerCaseItem; detailHref: string; showDoctor: boolean; onApproved: () => Promise<void> }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   return (
     <div>
       <div className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
         <Link href={detailHref} className="min-w-0 hover:underline">
           <p className="truncate text-sm font-semibold text-text">{item.patientName}</p>
-          <p className="mt-0.5 truncate text-xs text-text-muted">{item.orderNo}{showDoctor && item.doctorName ? ` · ${item.doctorName}` : ''} · {waitingLabel(item.updatedAt)}</p>
+          <p className="mt-0.5 truncate text-xs text-text-muted">{item.orderNo}{showDoctor && item.doctorName ? ` · ${item.doctorName}` : ''} · {waitingLabel(item.updatedAt, t)}</p>
         </Link>
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-card bg-text px-4 text-xs font-semibold text-white transition-colors hover:bg-neutral-700 sm:h-9">
-          View &amp; Approve<MorphIcon icon={ChevronDown} className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+          {t('View & Approve')}<MorphIcon icon={ChevronDown} className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
       {open && <div className="border-t border-border bg-bg p-2 sm:p-3"><IDesignPlanReviewPanel caseId={item.id} onApproved={onApproved} /></div>}
@@ -497,19 +499,20 @@ function ApprovalRow({ item, detailHref, showDoctor, onApproved }: { item: Partn
 }
 
 function WearRow({ positioner, item, href }: { positioner: boolean; item: PartnerWearItem; href: string }) {
+  const t = useT()
   const percent = positioner ? item.wearPercent : Math.min(100, Math.round(item.currentStage / Math.max(1, item.totalSteps) * 100))
-  const label = item.daysToNextChange === null ? `Final ${positioner ? 'set' : 'stage'} · ends ${shortDate(item.finishDate)}` : item.daysToNextChange <= 0 ? `Change ${positioner ? 'positioner' : 'aligners'} today` : `Next change in ${item.daysToNextChange} ${item.daysToNextChange === 1 ? 'day' : 'days'}`
+  const label = item.daysToNextChange === null ? t(positioner ? 'Final set · ends {date}' : 'Final stage · ends {date}', { date: shortDate(item.finishDate, t) }) : item.daysToNextChange <= 0 ? (positioner ? t('Change positioner today') : t('Change aligners today')) : t('Next change in {days} {plural}', { days: item.daysToNextChange, plural: item.daysToNextChange === 1 ? 'day' : 'days' })
   return (
     <li>
       <Link href={href} className="block rounded-card px-3 py-3 transition-colors hover:bg-bg">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm font-semibold text-text">{item.patientName}</p>
-          <span className="shrink-0 text-xs font-semibold tabular-nums text-text">{positioner ? 'Set' : 'Stage'} {item.currentStage}<span className="text-text-muted">/{item.totalSteps}</span></span>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-text">{positioner ? t('Set') : t('Stage')} {item.currentStage}<span className="text-text-muted">/{item.totalSteps}</span></span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-bg"><div className={`h-full rounded-full ${item.dueSoon ? 'bg-primary' : 'bg-text'}`} style={{ width: `${percent}%` }} /></div>
         <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
           <span className={item.dueSoon ? 'font-semibold text-primary' : 'text-text-muted'}>{label}</span>
-          <span className="shrink-0 text-text-muted">Finish {shortDate(item.finishDate)}</span>
+          <span className="shrink-0 text-text-muted">{t('Finish {shortDate}', { shortDate: shortDate(item.finishDate, t) })}</span>
         </div>
       </Link>
     </li>
@@ -519,10 +522,12 @@ function WearRow({ positioner, item, href }: { positioner: boolean; item: Partne
 // ---------- Dental Lab tab ----------
 
 export function LabStatusPill({ status }: { status: string }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${ORDER_STATUS_STYLES[status] ?? 'border-border bg-bg text-text'}`}>{ORDER_STATUS_LABELS[status] ?? status}</span>
+  const t = useT()
+  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${ORDER_STATUS_STYLES[status] ?? 'border-border bg-bg text-text'}`}>{t(ORDER_STATUS_LABELS[status] ?? status)}</span>
 }
 
 function LabTab({ data, loading, paths }: { data: LabPayload | null; loading: boolean; paths: PartnerOverviewPaths }) {
+  const t = useT()
   const lab = data?.lab
   const totals = lab?.metrics.totals
   const counts = lab?.metrics.statusCounts ?? {}
@@ -535,67 +540,55 @@ function LabTab({ data, loading, paths }: { data: LabPayload | null; loading: bo
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="In progress" value={totals?.active ?? 0} hint={`${totals?.all ?? 0} orders in total`} icon={Package} href={ordersHref()} loading={loading} />
-        <KpiCard label="In production" value={counts.in_production ?? 0} hint={`${counts.lab_designing ?? 0} in design`} icon={Factory} href={ordersHref('?status=in_production')} loading={loading} />
-        <KpiCard label="On the way" value={lab?.inTransitCount ?? 0} hint={`${counts.delivered ?? 0} delivered`} icon={Truck} href={ordersHref('?status=shipped')} loading={loading} />
-        <KpiCard label="Overdue" value={totals?.overdue ?? 0} hint={totals?.overdue ? 'Taking longer than expected' : 'Everything on track'} icon={TriangleAlert} href={ordersHref('?status=overdue')} accent={Boolean(totals?.overdue)} loading={loading} />
+        <KpiCard label={t('In progress')} value={totals?.active ?? 0} hint={t('{value} orders in total', { value: totals?.all ?? 0 })} icon={Package} href={ordersHref()} loading={loading} />
+        <KpiCard label={t('In production')} value={counts.in_production ?? 0} hint={t('{value} in design', { value: counts.lab_designing ?? 0 })} icon={Factory} href={ordersHref('?status=in_production')} loading={loading} />
+        <KpiCard label={t('On the way')} value={lab?.inTransitCount ?? 0} hint={t('{value} delivered', { value: counts.delivered ?? 0 })} icon={Truck} href={ordersHref('?status=shipped')} loading={loading} />
+        <KpiCard label={t('Overdue')} value={totals?.overdue ?? 0} hint={totals?.overdue ? t('Taking longer than expected') : t('Everything on track')} icon={TriangleAlert} href={ordersHref('?status=overdue')} accent={Boolean(totals?.overdue)} loading={loading} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Needs your attention" subtitle={loading ? 'Loading…' : attention ? 'Messages, re-dos and unfinished drafts' : 'You are all caught up'} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
-          {loading ? <ListSkeleton rows={4} /> : attention === 0 ? <EmptyState icon={CircleCheck} title="All caught up" body="New lab messages and re-dos will appear here." /> : (
-            <div className="space-y-5">
-              {lab!.newMessages.length > 0 && (
-                <AttentionGroup title="New messages from the lab" count={lab!.newMessages.length} tone="primary">
-                  {lab!.newMessages.map((message) => <RowLink key={message.orderId} href={`${paths.labOrders}/${message.orderId}?messages=open`} title={message.patientName} subtitle={<>{message.orderNo} · {relativeDate(message.latestMessageAt)}</>} trailing={<span className="h-2 w-2 rounded-full bg-red-500" aria-label="Unread" />} />)}
-                </AttentionGroup>
-              )}
-              {lab!.redo.length > 0 && (
-                <AttentionGroup title="Re-do orders" count={counts.redo ?? lab!.redo.length}>
+        <Panel title={t('Needs your attention')} subtitle={loading ? t('Loading…') : attention ? t('Messages, re-dos and unfinished drafts') : t('You are all caught up')} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
+          {loading ? <ListSkeleton rows={4} /> : attention === 0 ? <EmptyState icon={CircleCheck} title={t('All caught up')} body={t('New lab messages and re-dos will appear here.')} /> : (<div className="space-y-5">
+              {lab!.newMessages.length > 0 && (<AttentionGroup title={t('New messages from the lab')} count={lab!.newMessages.length} tone="primary">
+                  {lab!.newMessages.map((message) => <RowLink key={message.orderId} href={`${paths.labOrders}/${message.orderId}?messages=open`} title={message.patientName} subtitle={<>{message.orderNo} · {relativeDate(message.latestMessageAt, t)}</>} trailing={<span className="h-2 w-2 rounded-full bg-red-500" aria-label={t('Unread')} />} />)}
+                </AttentionGroup>)}
+              {lab!.redo.length > 0 && (<AttentionGroup title={t('Re-do orders')} count={counts.redo ?? lab!.redo.length}>
                   {lab!.redo.map((order) => <RowLink key={order.id} href={`${paths.labOrders}/${order.id}`} title={order.patientName} subtitle={<>{order.orderNo}{order.treatmentType ? ` · ${order.treatmentType}` : ''}</>} trailing={<LabStatusPill status={order.status} />} />)}
-                </AttentionGroup>
-              )}
-              {isPortal && lab!.drafts.length > 0 && (
-                <AttentionGroup title="Unfinished drafts" count={lab!.drafts.length}>
-                  {lab!.drafts.map((draft) => <RowLink key={draft.id} href={`/portal/drafts/${draft.id}`} title={draft.patientName} subtitle={<>Saved {relativeDate(draft.updatedAt).toLowerCase()}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">Continue</span>} />)}
-                </AttentionGroup>
-              )}
-            </div>
-          )}
+                </AttentionGroup>)}
+              {isPortal && lab!.drafts.length > 0 && (<AttentionGroup title={t('Unfinished drafts')} count={lab!.drafts.length}>
+                  {lab!.drafts.map((draft) => <RowLink key={draft.id} href={`/portal/drafts/${draft.id}`} title={draft.patientName} subtitle={<>{t('Saved {value}', { value: relativeDateInline(draft.updatedAt, t) })}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">{t('Continue')}</span>} />)}
+                </AttentionGroup>)}
+            </div>)}
         </Panel>
 
-        <Panel title="On the way" subtitle="Shipped and not yet delivered" icon={Truck} action={<ViewAll href={ordersHref('?status=shipped')} />}>
-          {loading ? <ListSkeleton rows={3} /> : lab!.inTransit.length === 0 ? <EmptyState icon={PackageCheck} title="Nothing in transit" body="Shipped orders show up here until delivery." /> : (
-            <ul className="space-y-1">
+        <Panel title={t('On the way')} subtitle={t('Shipped and not yet delivered')} icon={Truck} action={<ViewAll href={ordersHref('?status=shipped')} />}>
+          {loading ? <ListSkeleton rows={3} /> : lab!.inTransit.length === 0 ? <EmptyState icon={PackageCheck} title={t('Nothing in transit')} body={t('Shipped orders show up here until delivery.')} /> : (<ul className="space-y-1">
               {lab!.inTransit.map((order) => (
                 <li key={order.id}>
-                  <RowLink href={`${paths.labOrders}/${order.id}`} title={order.patientName} subtitle={<>{order.orderNo}{order.treatmentType ? ` · ${order.treatmentType}` : ''}</>} trailing={<span className="text-[11px] text-text-muted">Shipped {shortDate(order.statusUpdatedAt)}</span>} />
+                  <RowLink href={`${paths.labOrders}/${order.id}`} title={order.patientName} subtitle={<>{order.orderNo}{order.treatmentType ? ` · ${order.treatmentType}` : ''}</>} trailing={<span className="text-[11px] text-text-muted">{t('Shipped {shortDate}', { shortDate: shortDate(order.statusUpdatedAt, t) })}</span>} />
                 </li>
               ))}
-            </ul>
-          )}
+            </ul>)}
         </Panel>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Order status" subtitle={`${totals?.all ?? 0} orders by current status`} icon={Layers} action={<ViewAll href={ordersHref()} />}>
+        <Panel title={t('Order status')} subtitle={t('{value} orders by current status', { value: totals?.all ?? 0 })} icon={Layers} action={<ViewAll href={ordersHref()} />}>
           <StackedDistribution segments={statusSegments} total={totals?.all ?? 0} loading={loading} hrefFor={(key) => ordersHref(`?status=${key}`)} />
         </Panel>
-        <Panel title="Products" subtitle="Order mix by treatment type" icon={Package}>
-          {loading ? <ListSkeleton rows={3} /> : lab!.productMix.length === 0 ? <EmptyState icon={Package} title="No orders yet" body="Your product mix will appear after your first order." /> : (
-            <ul className="space-y-3">
+        <Panel title={t('Products')} subtitle={t('Order mix by treatment type')} icon={Package}>
+          {loading ? <ListSkeleton rows={3} /> : lab!.productMix.length === 0 ? <EmptyState icon={Package} title={t('No orders yet')} body={t('Your product mix will appear after your first order.')} /> : (<ul className="space-y-3">
               {lab!.productMix.map((item) => (
                 <li key={item.label}>
-                  <div className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate font-medium text-text">{item.label}</span><span className="shrink-0 font-semibold tabular-nums text-text">{item.count}</span></div>
+                  <div className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate font-medium text-text">{t(item.label)}</span><span className="shrink-0 font-semibold tabular-nums text-text">{item.count}</span></div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-text" style={{ width: `${item.count / productMax * 100}%` }} /></div>
                 </li>
               ))}
-            </ul>
-          )}
+            </ul>)}
         </Panel>
       </div>
 
-      <Panel title="Order volume" subtitle="Submitted orders per month · last 6 months" icon={ChartColumn}>
+      <Panel title={t('Order volume')} subtitle={t('Submitted orders per month · last 6 months')} icon={ChartColumn}>
         <TrendBars points={lab?.metrics.trend ?? []} loading={loading} unit="orders" />
       </Panel>
     </div>
@@ -605,14 +598,15 @@ function LabTab({ data, loading, paths }: { data: LabPayload | null; loading: bo
 // ---------- Sales: my doctors ----------
 
 function DoctorTable({ doctors, onSelect }: { doctors: DoctorSummary[]; onSelect: (id: number) => void }) {
+  const t = useT()
   const [expanded, setExpanded] = useState(false)
   const visible = useMemo(() => (expanded ? doctors : doctors.slice(0, 6)), [doctors, expanded])
   return (
-    <Panel title="My doctors" subtitle="Workload per doctor · tap one to focus the overview" icon={Users} action={<CountBadge value={doctors.length} />}>
+    <Panel title={t('My doctors')} subtitle={t('Workload per doctor · tap one to focus the overview')} icon={Users} action={<CountBadge value={doctors.length} />}>
       <div className="hidden overflow-hidden rounded-card border border-border md:block">
         <HScroll><table className="w-full text-sm">
           <thead className="bg-bg text-left text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-            <tr><th className="px-4 py-2.5">Doctor</th><th className="px-4 py-2.5 text-right">Active aligner cases</th><th className="px-4 py-2.5 text-right">Awaiting approval</th><th className="px-4 py-2.5 text-right">Active lab orders</th><th className="w-10" /></tr>
+            <tr><th className="px-4 py-2.5">{t('Doctor')}</th><th className="px-4 py-2.5 text-right">{t('Active aligner cases')}</th><th className="px-4 py-2.5 text-right">{t('Awaiting approval')}</th><th className="px-4 py-2.5 text-right">{t('Active lab orders')}</th><th className="w-10" /></tr>
           </thead>
           <tbody className="divide-y divide-border">
             {visible.map((doctor) => (
@@ -631,16 +625,16 @@ function DoctorTable({ doctors, onSelect }: { doctors: DoctorSummary[]; onSelect
         {visible.map((doctor) => (
           <li key={doctor.id}>
             <button type="button" onClick={() => onSelect(doctor.id)} className="w-full rounded-card border border-border p-3 text-left transition-colors active:bg-bg">
-              <div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold text-text">{doctor.name}</p>{doctor.awaitingApproval > 0 && <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">{doctor.awaitingApproval} to approve</span>}</div>
+              <div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold text-text">{doctor.name}</p>{doctor.awaitingApproval > 0 && <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">{t('{awaitingApproval} to approve', { awaitingApproval: doctor.awaitingApproval })}</span>}</div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded bg-bg px-2.5 py-2"><p className="text-text-muted">Aligner cases</p><p className="mt-0.5 text-base font-semibold tabular-nums text-text">{doctor.activeAligners}</p></div>
-                <div className="rounded bg-bg px-2.5 py-2"><p className="text-text-muted">Lab orders</p><p className="mt-0.5 text-base font-semibold tabular-nums text-text">{doctor.activeLabOrders}</p></div>
+                <div className="rounded bg-bg px-2.5 py-2"><p className="text-text-muted">{t('Aligner cases')}</p><p className="mt-0.5 text-base font-semibold tabular-nums text-text">{doctor.activeAligners}</p></div>
+                <div className="rounded bg-bg px-2.5 py-2"><p className="text-text-muted">{t('Lab orders')}</p><p className="mt-0.5 text-base font-semibold tabular-nums text-text">{doctor.activeLabOrders}</p></div>
               </div>
             </button>
           </li>
         ))}
       </ul>
-      {doctors.length > 6 && <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-3 h-10 w-full rounded-card border border-border text-xs font-semibold text-text transition-colors hover:bg-bg">{expanded ? 'Show fewer' : `Show all ${doctors.length} doctors`}</button>}
+      {doctors.length > 6 && <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-3 h-10 w-full rounded-card border border-border text-xs font-semibold text-text transition-colors hover:bg-bg">{expanded ? t('Show fewer') : t('Show all {doctors} doctors', { doctors: doctors.length })}</button>}
     </Panel>
   )
 }

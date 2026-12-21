@@ -1,3 +1,5 @@
+import { useT } from '@/lib/i18n/client'
+
 interface YesNoToggleProps {
   name: string
   label: string
@@ -6,6 +8,7 @@ interface YesNoToggleProps {
 }
 
 export function YesNoToggle({ name, label, value, onChange }: YesNoToggleProps) {
+  const t = useT()
   return (
     <fieldset className="flex flex-wrap items-center gap-2">
       <legend className="sr-only">{label}</legend>
@@ -27,7 +30,7 @@ export function YesNoToggle({ name, label, value, onChange }: YesNoToggleProps) 
             checked={value === opt}
             onChange={() => onChange(opt)}
           />
-          {opt === 'yes' ? 'Yes' : 'No'}
+          {opt === 'yes' ? t('Yes') : t('No')}
         </label>
       ))}
     </fieldset>

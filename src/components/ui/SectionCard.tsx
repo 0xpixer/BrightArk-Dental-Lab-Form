@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { useT } from '@/lib/i18n/client'
 
 interface SectionCardProps {
   title: string
@@ -14,6 +15,7 @@ interface SectionCardProps {
 }
 
 export function SectionCard({ title, children, id, className = '', onTitleClick, embedded = false }: SectionCardProps) {
+  const t = useT()
   return (
     <section
       id={id}
@@ -24,20 +26,16 @@ export function SectionCard({ title, children, id, className = '', onTitleClick,
         id={id ? `${id}-heading` : undefined}
         className="mb-4 border-b border-border pb-3 text-base font-semibold text-text"
       >
-        {onTitleClick ? (
-          <button
+        {onTitleClick ? (<button
             type="button"
             onClick={onTitleClick}
             className="flex w-full items-center justify-between text-left text-base font-semibold text-text transition-colors hover:text-text-muted focus:outline-none focus:ring-2 focus:ring-text/10"
-            aria-label={`Collapse ${title}`}
+            aria-label={t('Collapse {title}', { title })}
             aria-expanded
           >
             <span>{title}</span>
             <MorphIcon icon={ChevronUp} hoverIcon={ChevronDown} className="h-4 w-4 text-text-muted" />
-          </button>
-        ) : (
-          title
-        )}
+          </button>) : (title)}
       </h2>
       {children}
     </section>

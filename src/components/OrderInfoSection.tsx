@@ -3,6 +3,7 @@ import type { Control, FieldErrors, UseFormRegister, UseFormWatch, UseFormSetVal
 import type { OrderFormValues } from '../types/orderForm'
 import { FormField, orderInputClassName } from './ui/FormField'
 import { SectionCard } from './ui/SectionCard'
+import { useT } from '@/lib/i18n/client'
 
 export interface ClinicOption {
   id: number
@@ -33,6 +34,7 @@ interface Props {
 }
 
 export function OrderInfoSection({ register, errors, watch, setValue, onTitleClick, embedded, clinics = [], doctors = [], isAdminSubmitting = false }: Props) {
+  const t = useT()
   const deliveryAddress = watch('address') ?? ''
   const billAddressSameAsDelivery = watch('billAddressSameAsDelivery')
   const [selectedDoctorClinics, setSelectedDoctorClinics] = useState<ClinicOption[]>([])
@@ -79,38 +81,34 @@ export function OrderInfoSection({ register, errors, watch, setValue, onTitleCli
   }
 
   return (
-    <SectionCard title="Order Information" id="order-info" onTitleClick={onTitleClick} embedded={embedded}>
+    <SectionCard title={t('Order Information')} id="order-info" onTitleClick={onTitleClick} embedded={embedded}>
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <FormField label="Dentist" htmlFor="dentist" error={errors.dentist?.message}>
+          <FormField label={t('Dentist')} htmlFor="dentist" error={errors.dentist?.message}>
             <>
               <input id="dentist" list={isAdminSubmitting ? 'doctor-options' : undefined} {...register('dentist', { onChange: (event) => selectDoctor(event.target.value) })} className={orderInputClassName(!!errors.dentist)} />
               {isAdminSubmitting && <datalist id="doctor-options">{doctors.map((doctor) => <option key={doctor.id} value={doctor.fullName ?? doctor.email ?? ''}>{doctor.email ?? ''}</option>)}</datalist>}
             </>
           </FormField>
-          <FormField label="Clinic" htmlFor="clinic" error={errors.clinic?.message}>
-            {activeClinics.length > 0 ? (
-              <select
+          <FormField label={t('Clinic')} htmlFor="clinic" error={errors.clinic?.message}>
+            {activeClinics.length > 0 ? (<select
                 id="clinic"
                 {...register('clinic', { onChange: (event) => selectClinic(event.target.value) })}
                 className={orderInputClassName(!!errors.clinic)}
               >
-                <option value="">Select clinic</option>
+                <option value="">{t('Select clinic')}</option>
                 {activeClinics.map((clinic) => (
                   <option key={clinic.id} value={clinic.name}>{clinic.name}</option>
                 ))}
-              </select>
-            ) : (
-              <input id="clinic" {...register('clinic')} className={orderInputClassName(!!errors.clinic)} />
-            )}
+              </select>) : (<input id="clinic" {...register('clinic')} className={orderInputClassName(!!errors.clinic)} />)}
           </FormField>
-          <FormField label="Email" htmlFor="email" error={errors.email?.message}>
+          <FormField label={t('Email')} htmlFor="email" error={errors.email?.message}>
             <input type="email" id="email" {...register('email')} className={orderInputClassName(!!errors.email)} />
           </FormField>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-end">
-          <FormField label="Delivery address" htmlFor="address" error={errors.address?.message}>
+          <FormField label={t('Delivery address')} htmlFor="address" error={errors.address?.message}>
             <input
               id="address"
               {...register('address', {
@@ -135,9 +133,9 @@ export function OrderInfoSection({ register, errors, watch, setValue, onTitleCli
               }}
               className="h-4 w-4 accent-secondary"
             />
-            Same as delivery address
+            {t('Same as delivery address')}
           </label>
-          <FormField label="Bill address" htmlFor="billAddress" error={errors.billAddress?.message}>
+          <FormField label={t('Bill address')} htmlFor="billAddress" error={errors.billAddress?.message}>
             <input
               id="billAddress"
               {...register('billAddress')}
@@ -148,25 +146,25 @@ export function OrderInfoSection({ register, errors, watch, setValue, onTitleCli
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
-          <FormField label="Patient Name" htmlFor="patient" error={errors.patient?.message} className="lg:col-span-5">
+          <FormField label={t('Patient Name')} htmlFor="patient" error={errors.patient?.message} className="lg:col-span-5">
             <input id="patient" {...register('patient')} className={orderInputClassName(!!errors.patient)} />
           </FormField>
-          <FormField label="Patient Age" htmlFor="patientAge" error={errors.patientAge?.message} className="lg:col-span-4">
+          <FormField label={t('Patient Age')} htmlFor="patientAge" error={errors.patientAge?.message} className="lg:col-span-4">
             <input
               id="patientAge"
               {...register('patientAge')}
               inputMode="numeric"
-              placeholder="Optional"
+              placeholder={t('Optional')}
               className={orderInputClassName(!!errors.patientAge)}
             />
           </FormField>
           <fieldset className="lg:col-span-3">
-            <legend className="mb-1 text-xs font-medium text-text">Sex</legend>
+            <legend className="mb-1 text-xs font-medium text-text">{t('Sex')}</legend>
             <div className="flex gap-4">
               {(['male', 'female'] as const).map((s) => (
-                <label key={s} className="flex cursor-pointer items-center gap-1.5 text-sm capitalize">
+                <label key={s} className="flex cursor-pointer items-center gap-1.5 text-sm">
                   <input type="radio" value={s} {...register('sex')} className="accent-secondary" />
-                  {s}
+                  {t(s === 'male' ? 'Male' : 'Female')}
                 </label>
               ))}
             </div>

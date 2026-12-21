@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { readTourPreference, TOUR_EVENT, writeTourPreference } from '@/lib/onboarding/tour'
+import { useT } from '@/lib/i18n/client'
 
 /** My Profile switch for the getting-started tour. Turning it on runs the tour again right away. */
 export function TourSetting({ userId, eligible }: { userId: string; eligible: boolean }) {
+  const t = useT()
   const [on, setOn] = useState<boolean | null>(null)
 
   useEffect(() => {
@@ -18,8 +20,8 @@ export function TourSetting({ userId, eligible }: { userId: string; eligible: bo
     <section className="mx-auto mt-6 max-w-2xl rounded-card border border-border bg-surface p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-text" id="tour-setting-label">Getting-started tour</h2>
-          <p className="mt-1 text-sm text-text-muted">A quick walk through installing the app, Overview, Clear Aligners, Dental Lab and Finance. Turn it on to see it again.</p>
+          <h2 className="text-sm font-semibold text-text" id="tour-setting-label">{t('Getting-started tour')}</h2>
+          <p className="mt-1 text-sm text-text-muted">{t('A quick walk through installing the app, Overview, Clear Aligners, Dental Lab and Finance. Turn it on to see it again.')}</p>
         </div>
         <button
           type="button"

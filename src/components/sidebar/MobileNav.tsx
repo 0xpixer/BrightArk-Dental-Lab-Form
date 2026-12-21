@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { Menu, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import { useT } from '@/lib/i18n/client'
 
 /** Off-canvas drawer state for the sidebar below the `md` breakpoint. Closes on navigation and Escape. */
 export function useMobileDrawer(pathname: string) {
@@ -26,9 +27,10 @@ export function sidebarAsideClass(open: boolean, collapsed: boolean) {
 }
 
 export function MobileTopBar({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const t = useT()
   return <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface/95 px-2 backdrop-blur md:hidden">
-    <button type="button" onClick={onOpen} aria-label="Open navigation" aria-expanded={open} className="grid h-11 w-11 place-items-center rounded-card text-text hover:bg-bg"><MorphIcon icon={Menu} className="h-5 w-5" /></button>
-    <Image src="/Logo-SVG.svg" alt="BrightArk" width={135} height={36} className="h-9 w-auto" priority />
+    <button type="button" onClick={onOpen} aria-label={t('Open navigation')} aria-expanded={open} className="grid h-11 w-11 place-items-center rounded-card text-text hover:bg-bg"><MorphIcon icon={Menu} className="h-5 w-5" /></button>
+    <Image src="/Logo-SVG.svg" alt={t('BrightArk')} width={135} height={36} className="h-9 w-auto" priority />
   </header>
 }
 
@@ -38,5 +40,6 @@ export function MobileDrawerBackdrop({ open, onClose }: { open: boolean; onClose
 }
 
 export function MobileDrawerClose({ onClose }: { onClose: () => void }) {
-  return <button type="button" onClick={onClose} aria-label="Close navigation" className="grid h-11 w-11 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:hidden"><MorphIcon icon={X} className="h-5 w-5" /></button>
+  const t = useT()
+  return <button type="button" onClick={onClose} aria-label={t('Close navigation')} className="grid h-11 w-11 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:hidden"><MorphIcon icon={X} className="h-5 w-5" /></button>
 }

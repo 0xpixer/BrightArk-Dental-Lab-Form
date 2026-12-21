@@ -2,6 +2,9 @@
 
 import type { ReactNode } from 'react'
 import { buildIcs } from '@/lib/consultations/messages'
+import { dateLocale } from '@/lib/i18n/dates'
+import { english, type Translate } from '@/lib/i18n/translate'
+import { useT } from '@/lib/i18n/client'
 
 export const browserTimeZone = () => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' }
@@ -15,12 +18,12 @@ export function formatTime(value: Date | string, timeZone?: string) {
   return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value))
 }
 
-export function formatDay(value: Date | string, timeZone?: string) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+export function formatDay(value: Date | string, timeZone?: string, t: Translate = english) {
+  return new Intl.DateTimeFormat(dateLocale(t, 'en-GB'), { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
 }
 
-export function formatDateTime(value: Date | string, timeZone?: string) {
-  return `${formatDay(value, timeZone)}, ${formatTime(value, timeZone)}`
+export function formatDateTime(value: Date | string, timeZone?: string, t: Translate = english) {
+  return `${formatDay(value, timeZone, t)}, ${formatTime(value, timeZone)}`
 }
 
 /** "YYYY-MM-DD" of an instant in the browser's own timezone. */
@@ -45,13 +48,15 @@ export const STATUS_TONES: Record<string, string> = {
 }
 
 export function StatusPill({ status }: { status: string }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${STATUS_TONES[status] ?? STATUS_TONES.completed}`}>{STATUS_LABELS[status] ?? status}</span>
+  const t = useT()
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${STATUS_TONES[status] ?? STATUS_TONES.completed}`}>{t(STATUS_LABELS[status] ?? status)}</span>
 }
 
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const t = useT()
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
     <div className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-surface p-4 shadow-xl sm:rounded-card sm:p-5 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`} onClick={(event) => event.stopPropagation()}>
-      <div className="mb-3 flex items-start justify-between gap-3"><h2 className="text-base font-semibold text-text">{title}</h2><button type="button" onClick={onClose} className="rounded-card px-2 py-1 text-sm text-text-muted hover:bg-bg" aria-label="Close">✕</button></div>
+      <div className="mb-3 flex items-start justify-between gap-3"><h2 className="text-base font-semibold text-text">{title}</h2><button type="button" onClick={onClose} className="rounded-card px-2 py-1 text-sm text-text-muted hover:bg-bg" aria-label={t('Close')}>✕</button></div>
       {children}
     </div>
   </div>

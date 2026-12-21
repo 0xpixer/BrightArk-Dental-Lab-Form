@@ -5,6 +5,7 @@ import { defaultFormValues, TREATMENT_CATEGORIES } from '../types/orderForm'
 import { SectionCard } from './ui/SectionCard'
 import { YesNoToggle } from './ui/YesNoToggle'
 import { inputClassName } from './ui/FormField'
+import { useT } from '@/lib/i18n/client'
 
 interface Props {
   register: UseFormRegister<OrderFormValues>
@@ -268,6 +269,7 @@ function clearCategoryFields(
 }
 
 export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, embedded }: Props) {
+  const t = useT()
   const category = watch('treatmentCategory') ?? ''
   const orthodontics = watch('orthodontics')
   const removableType = watch('removableType')
@@ -283,7 +285,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
     (next: TreatmentCategory) => {
       const current = category as TreatmentCategory | ''
       if (current && current !== next && categoryHasValues(watch(), current)) {
-        if (!confirm('Switching treatment type will clear your current selections. Continue?')) return
+        if (!confirm(t('Switching treatment type will clear your current selections. Continue?'))) return
         clearCategoryFields(current, setValue)
       }
       setValue('treatmentCategory', next)
@@ -301,9 +303,9 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
   }
 
   return (
-    <SectionCard title="Treatment Type" id="treatment-type" onTitleClick={onTitleClick} embedded={embedded}>
+    <SectionCard title={t('Treatment Type')} id="treatment-type" onTitleClick={onTitleClick} embedded={embedded}>
       <p className="mb-3 text-xs text-text-muted">
-        Digital dental impressions only. Physical impressions are not accepted.
+        {t('Digital dental impressions only. Physical impressions are not accepted.')}
       </p>
       <div className="flex flex-wrap gap-1 rounded-card border border-border bg-bg p-1">
         {VISIBLE_TREATMENT_CATEGORIES.map((cat) => (
@@ -317,60 +319,51 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                 : 'text-text-muted hover:bg-white hover:text-text'
             }`}
           >
-            {CATEGORY_LABELS[cat]}
+            {t(CATEGORY_LABELS[cat])}
           </button>
         ))}
       </div>
 
       <div className="mt-4 min-h-[60px]">
-        {!category && (
-          <p className="py-8 text-center text-sm text-text-muted">
-            Select a treatment type to continue
-          </p>
-        )}
+        {!category && (<p className="py-8 text-center text-sm text-text-muted">
+            {t('Select a treatment type to continue')}
+          </p>)}
 
-        {category === 'orthodontics' && (
-          <div key="orthodontics" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
+        {category === 'orthodontics' && (<div key="orthodontics" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
             <RadioGrid
               name="orthodontics"
               options={ORTHO_OPTIONS}
               register={register}
               current={orthodontics ?? ''}
             />
-            {orthodontics === 'Night Guard' && (
-              <div className="rounded border border-border bg-surface p-2">
-                <p className="mb-1 text-xs font-medium text-text-muted">Night Guard Type</p>
+            {orthodontics === 'Night Guard' && (<div className="rounded border border-border bg-surface p-2">
+                <p className="mb-1 text-xs font-medium text-text-muted">{t('Night Guard Type')}</p>
                 <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
-                  {(['soft', 'hard'] as const).map((t) => (
-                    <label key={t} className="flex cursor-pointer items-center gap-1 rounded-[6px] border border-border px-2.5 py-2 text-xs capitalize">
-                      <input type="radio" value={t} {...register('nightGuardType')} className="accent-secondary" />
-                      {t}
+                  {(['soft', 'hard'] as const).map((kind) => (
+                    <label key={kind} className="flex cursor-pointer items-center gap-1 rounded-[6px] border border-border px-2.5 py-2 text-xs capitalize">
+                      <input type="radio" value={kind} {...register('nightGuardType')} className="accent-secondary" />
+                      {t(kind)}
                     </label>
                   ))}
                 </div>
-              </div>
-            )}
-            {orthodontics === 'Others' && (
-              <input placeholder="Specify..." {...register('orthodonticsOther')} className={inputClassName()} />
-            )}
+              </div>)}
+            {orthodontics === 'Others' && (<input placeholder={t('Specify...')} {...register('orthodonticsOther')} className={inputClassName()} />)}
             <div className="space-y-2 border-t border-border pt-3">
-              <YesNoToggle name="allergies" label="Allergies?" value={watch('allergies') ?? ''} onChange={(v) => setValue('allergies', v)} />
-              <YesNoToggle name="looseTooth" label="Loose Tooth?" value={watch('looseTooth') ?? ''} onChange={(v) => setValue('looseTooth', v)} />
-              <YesNoToggle name="toothDecay" label="Tooth Decay?" value={watch('toothDecay') ?? ''} onChange={(v) => setValue('toothDecay', v)} />
+              <YesNoToggle name="allergies" label={t('Allergies?')} value={watch('allergies') ?? ''} onChange={(v) => setValue('allergies', v)} />
+              <YesNoToggle name="looseTooth" label={t('Loose Tooth?')} value={watch('looseTooth') ?? ''} onChange={(v) => setValue('looseTooth', v)} />
+              <YesNoToggle name="toothDecay" label={t('Tooth Decay?')} value={watch('toothDecay') ?? ''} onChange={(v) => setValue('toothDecay', v)} />
             </div>
-          </div>
-        )}
+          </div>)}
 
-        {category === 'implant' && (
-          <div key="implant" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
+        {category === 'implant' && (<div key="implant" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
             <label className="block">
-              <span className="text-xs font-semibold text-secondary">Implant Series</span>
+              <span className="text-xs font-semibold text-secondary">{t('Implant Series')}</span>
               <select
                 {...register('implantSeries')}
                 className={`mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text`}
               >
-                <option value="">-- Select Implant Series --</option>
-                <optgroup label="Implant Crowns & Dentures">
+                <option value="">{t('-- Select Implant Series --')}</option>
+                <optgroup label={t('Implant Crowns & Dentures')}>
                   {[
                     'Layered Zirconia Crown over Implant (Ti-base+100$/unit)',
                     'Full Coutour Zirconia Crown over Implant (Ti-base+100$/unit)',
@@ -383,7 +376,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                     'PFM Noble&High Noble Crown over Implant Porcelain Finish',
                   ].map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                 </optgroup>
-                <optgroup label="Abutments & Components">
+                <optgroup label={t('Abutments & Components')}>
                   {[
                     'Analog',
                     'Casted Plastic Sleeve Abutment(including screw)',
@@ -400,7 +393,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                     'Implant Technician Fee',
                   ].map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                 </optgroup>
-                <optgroup label="Bars & Attachments">
+                <optgroup label={t('Bars & Attachments')}>
                   {[
                     'Custom Implant Bar (Titanium / N.P.) 1--6 Abutments',
                     'Custom Implant Bar (Titanium / N.P.) 7--14 Abutments',
@@ -420,7 +413,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
               {(['implantBrand', 'implantSystem', 'implantSize'] as const).map((field) => (
                 <label key={field} className="block">
                   <span className="text-xs font-medium capitalize text-text-muted">
-                    {field.replace('implant', '')}
+                    {t(field.replace('implant', ''))}
                   </span>
                   <input {...register(field)} className={`mt-0.5 ${inputClassName()}`} />
                 </label>
@@ -432,16 +425,12 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
               register={register}
               current={watch('implantType') ?? ''}
             />
-            {watch('implantType') === 'Others' && (
-              <input placeholder="Specify..." {...register('implantOther')} className={inputClassName()} />
-            )}
-          </div>
-        )}
+            {watch('implantType') === 'Others' && (<input placeholder={t('Specify...')} {...register('implantOther')} className={inputClassName()} />)}
+          </div>)}
 
-        {category === 'fixed' && (
-          <div key="fixed" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
+        {category === 'fixed' && (<div key="fixed" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
             <label className="block">
-              <span className="text-xs font-semibold text-secondary">Type</span>
+              <span className="text-xs font-semibold text-secondary">{t('Type')}</span>
               <select
                 {...register('fixedType')}
                 className={`mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text`}
@@ -450,22 +439,21 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   setValue('fixedSubDetail', '') // reset child selection
                 }}
               >
-                <option value="">-- Select Type --</option>
-                <option value="All Ceramic">All Ceramic</option>
-                <option value="PFM">PFM</option>
-                <option value="Full Metal">Full Metal</option>
+                <option value="">{t('-- Select Type --')}</option>
+                <option value="All Ceramic">{t('All Ceramic')}</option>
+                <option value="PFM">{t('PFM')}</option>
+                <option value="Full Metal">{t('Full Metal')}</option>
               </select>
             </label>
 
-            {fixedType === 'All Ceramic' && (
-              <div className="space-y-2">
+            {fixedType === 'All Ceramic' && (<div className="space-y-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-text-muted">All Ceramic Sub-Detail</span>
+                  <span className="text-xs font-medium text-text-muted">{t('All Ceramic Sub-Detail')}</span>
                   <select
                     {...register('fixedSubDetail')}
                     className={`mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text`}
                   >
-                    <option value="">-- Select Sub-Detail --</option>
+                    <option value="">{t('-- Select Sub-Detail --')}</option>
                     {[
                       'Full/Solid E.max crown',
                       'Layered Zirconia Crown/Bridge',
@@ -489,18 +477,16 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                     ))}
                   </select>
                 </label>
-              </div>
-            )}
+              </div>)}
 
-            {fixedType === 'PFM' && (
-              <div className="space-y-2">
+            {fixedType === 'PFM' && (<div className="space-y-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-text-muted">PFM Sub-Detail</span>
+                  <span className="text-xs font-medium text-text-muted">{t('PFM Sub-Detail')}</span>
                   <select
                     {...register('fixedSubDetail')}
                     className={`mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text`}
                   >
-                    <option value="">-- Select Sub-Detail --</option>
+                    <option value="">{t('-- Select Sub-Detail --')}</option>
                     {[
                       'PFM Non-precious (Argen Cr. Co)',
                       'PFM Semi-precious(Argen) *',
@@ -522,20 +508,18 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   </select>
                 </label>
                 <p className="text-xs italic text-text-muted mt-1">
-                  *Porcelain Alloy Additional: Weight+15%
+                  {t('*Porcelain Alloy Additional: Weight+15%')}
                 </p>
-              </div>
-            )}
+              </div>)}
 
-            {fixedType === 'Full Metal' && (
-              <div className="space-y-2">
+            {fixedType === 'Full Metal' && (<div className="space-y-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-text-muted">Full Metal Sub-Detail</span>
+                  <span className="text-xs font-medium text-text-muted">{t('Full Metal Sub-Detail')}</span>
                   <select
                     {...register('fixedSubDetail')}
                     className={`mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text`}
                   >
-                    <option value="">-- Select Sub-Detail --</option>
+                    <option value="">{t('-- Select Sub-Detail --')}</option>
                     {[
                       'Full Cast Non-precious (Argen Cr. Co)',
                       'Full Cast Semi-precious(Argen) *',
@@ -556,14 +540,12 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   </select>
                 </label>
                 <p className="text-xs italic text-text-muted mt-1">
-                  *Metal Alloy Additional: Weight+15%. Alloy charged by per gram, cost per crown depends on the weight
+                  {t('*Metal Alloy Additional: Weight+15%. Alloy charged by per gram, cost per crown depends on the weight')}
                 </p>
-              </div>
-            )}
+              </div>)}
 
-            {fixedType === 'PFM' && (
-              <div className="border-t border-border pt-4">
-                <p className="text-xs font-semibold text-secondary">Margin Design</p>
+            {fixedType === 'PFM' && (<div className="border-t border-border pt-4">
+                <p className="text-xs font-semibold text-secondary">{t('Margin Design')}</p>
                 <div className="mt-2">
                   <RadioGrid
                     name="marginDesign"
@@ -572,20 +554,15 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                     current={marginDesign ?? ''}
                   />
                 </div>
-                {marginDesign === 'Metal Lingual' && (
-                  <div className="mt-2 flex items-center gap-1">
-                    <input type="number" min={0} step={0.1} {...register('marginMetalLingualMm')} className={`w-16 ${inputClassName()}`} aria-label="Metal lingual mm" />
-                    <span className="text-xs text-text-muted">mm</span>
-                  </div>
-                )}
-                {marginDesign === 'Others' && (
-                  <input {...register('marginOther')} placeholder="Specify..." className={`mt-2 ${inputClassName()}`} />
-                )}
-              </div>
-            )}
+                {marginDesign === 'Metal Lingual' && (<div className="mt-2 flex items-center gap-1">
+                    <input type="number" min={0} step={0.1} {...register('marginMetalLingualMm')} className={`w-16 ${inputClassName()}`} aria-label={t('Metal lingual mm')} />
+                    <span className="text-xs text-text-muted">{t('mm')}</span>
+                  </div>)}
+                {marginDesign === 'Others' && (<input {...register('marginOther')} placeholder={t('Specify...')} className={`mt-2 ${inputClassName()}`} />)}
+              </div>)}
 
             <OptionGroup
-              title="Pontic Design"
+              title={t('Pontic Design')}
               name="ponticDesign"
               current={watch('ponticDesign') ?? ''}
               register={register}
@@ -597,7 +574,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
               ]}
             />
             <OptionGroup
-              title="Interproximal"
+              title={t('Interproximal')}
               name="interproximal"
               current={watch('interproximal') ?? ''}
               register={register}
@@ -608,7 +585,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
               ]}
             />
             <OptionGroup
-              title="Occlusal Contact"
+              title={t('Occlusal Contact')}
               name="occlusalContact"
               current={watch('occlusalContact') ?? ''}
               register={register}
@@ -619,7 +596,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
               ]}
             />
             <div className="border-t border-border pt-4">
-              <h3 className="mb-2 text-xs font-semibold text-secondary">If Insufficient Room</h3>
+              <h3 className="mb-2 text-xs font-semibold text-secondary">{t('If Insufficient Room')}</h3>
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
                 {[
                   'Metal Island', 'Adjust Opposing & Mark', 'Adjust Prep & Mark Die',
@@ -638,25 +615,21 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   </label>
                 ))}
               </div>
-              {insufficientRoom === 'Adjust Prep & Reduction Coping' && (
-                <div className="mt-3 flex gap-4 rounded border border-border bg-surface p-3">
-                  <span className="text-xs text-text-muted">Sub-type:</span>
+              {insufficientRoom === 'Adjust Prep & Reduction Coping' && (<div className="mt-3 flex gap-4 rounded border border-border bg-surface p-3">
+                  <span className="text-xs text-text-muted">{t('Sub-type:')}</span>
                   {(['resin', 'metal'] as const).map((sub) => (
                     <label key={sub} className="flex cursor-pointer items-center gap-1 text-xs capitalize">
                       <input type="radio" value={sub} {...register('insufficientRoomSub')} className="accent-secondary" />
                       {sub}
                     </label>
                   ))}
-                </div>
-              )}
+                </div>)}
             </div>
-          </div>
-        )}
+          </div>)}
 
-        {category === 'additional' && (
-          <div key="additional" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
+        {category === 'additional' && (<div key="additional" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
             <label className="block">
-              <span className="text-xs font-semibold text-secondary">Product Group</span>
+              <span className="text-xs font-semibold text-secondary">{t('Product Group')}</span>
               <select
                 {...register('additionalGroup')}
                 className="mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text"
@@ -666,46 +639,40 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   setValue('additionalOther', '')
                 }}
               >
-                <option value="">-- Select Product Group --</option>
+                <option value="">{t('-- Select Product Group --')}</option>
                 {Object.keys(ADDITIONAL_PRODUCT_GROUPS).map((group) => (
                   <option key={group} value={group}>{group}</option>
                 ))}
               </select>
             </label>
 
-            {additionalGroup && (
-              <label className="block">
-                <span className="text-xs font-medium text-text-muted">Product</span>
+            {additionalGroup && (<label className="block">
+                <span className="text-xs font-medium text-text-muted">{t('Product')}</span>
                 <select
                   {...register('additionalProduct')}
                   className="mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text"
                 >
-                  <option value="">-- Select Product --</option>
+                  <option value="">{t('-- Select Product --')}</option>
                   {ADDITIONAL_PRODUCT_GROUPS[additionalGroup]?.map((product) => (
                     <option key={product} value={product}>{product}</option>
                   ))}
                 </select>
-              </label>
-            )}
+              </label>)}
 
-            {additionalProduct === 'Others' && (
-              <input
-                placeholder="Specify product..."
+            {additionalProduct === 'Others' && (<input
+                placeholder={t('Specify product...')}
                 {...register('additionalOther')}
                 className={inputClassName()}
-              />
-            )}
+              />)}
 
             <p className="text-xs text-text-muted">
-              Use this section for digital design, fixed-restoration services, and general lab work.
+              {t('Use this section for digital design, fixed-restoration services, and general lab work.')}
             </p>
-          </div>
-        )}
+          </div>)}
 
-        {category === 'removable' && (
-          <div key="removable" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
+        {category === 'removable' && (<div key="removable" className="panel-fade-in space-y-3 rounded-card border border-border bg-bg p-4">
             <label className="block">
-              <span className="text-xs font-semibold text-secondary">Product Group</span>
+              <span className="text-xs font-semibold text-secondary">{t('Product Group')}</span>
               <select
                 {...register('removableType')}
                 className="mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text"
@@ -715,25 +682,23 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                   setValue('removableOther', '')
                 }}
               >
-                <option value="">-- Select Product Group --</option>
+                <option value="">{t('-- Select Product Group --')}</option>
                 {Object.keys(REMOVABLE_PRODUCT_GROUPS).map((group) => (
                   <option key={group} value={group}>{group}</option>
                 ))}
               </select>
             </label>
-            {removableType && (
-              <label className="block">
-                <span className="text-xs font-medium text-text-muted">Product</span>
+            {removableType && (<label className="block">
+                <span className="text-xs font-medium text-text-muted">{t('Product')}</span>
                 <select {...register('removableProduct')} className="mt-1 w-full rounded border border-border px-3 py-2 text-sm outline-none focus:border-text">
-                  <option value="">-- Select Product --</option>
+                  <option value="">{t('-- Select Product --')}</option>
                   {REMOVABLE_PRODUCT_GROUPS[removableType]?.map((product) => (
                     <option key={product} value={product}>{product}</option>
                   ))}
                 </select>
-              </label>
-            )}
+              </label>)}
             <div className="flex gap-2">
-              <span className="text-xs text-text-muted">Arch:</span>
+              <span className="text-xs text-text-muted">{t('Arch:')}</span>
               {(['upper', 'lower'] as const).map((arch) => {
                 const checked = arch === 'upper'
                   ? removableArch === 'upper' || removableArch === 'both'
@@ -746,10 +711,8 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                 )
               })}
             </div>
-            {removableProduct === 'Others' && (
-              <input {...register('removableOther')} placeholder="Specify..." className={inputClassName()} />
-            )}
-            <p className="text-xs font-semibold text-secondary">Tissue Shade</p>
+            {removableProduct === 'Others' && (<input {...register('removableOther')} placeholder={t('Specify...')} className={inputClassName()} />)}
+            <p className="text-xs font-semibold text-secondary">{t('Tissue Shade')}</p>
             <div className="flex flex-wrap gap-2">
               {['Pink', 'Light Pink', 'Meharry', 'Medium Meharry'].map((s) => (
                 <label key={s} className="flex cursor-pointer items-center gap-1 text-xs">
@@ -758,8 +721,7 @@ export function TreatmentTypeSection({ register, watch, setValue, onTitleClick, 
                 </label>
               ))}
             </div>
-          </div>
-        )}
+          </div>)}
       </div>
     </SectionCard>
   )
