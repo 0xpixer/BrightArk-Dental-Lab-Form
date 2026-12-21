@@ -1029,6 +1029,8 @@ export const VI: Dictionary = {
   // Labels kept in constants, statuses and options (the stored value stays English)
   'Clear Aligners': 'Clear Aligners',
   'Occlusal Positioner': 'Occlusal Positioner',
+  'clear aligner': 'clear aligner',
+  'occlusal positioner': 'occlusal positioner',
   'Dental Lab': 'Labo nha khoa',
   'Dental Lab Orders': 'Đơn hàng labo',
   'My Orders': 'Đơn hàng của tôi',

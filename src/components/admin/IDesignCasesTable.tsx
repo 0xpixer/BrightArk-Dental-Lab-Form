@@ -54,7 +54,8 @@ export function IDesignCasesTable() {
   const pathname = usePathname()
   const { orderType, listHref: detailBase } = caseContextFromPath(pathname)
   const newHref = `${detailBase}/new`
-  const { title, name: orderNoun } = ORDER_TYPE_INFO[orderType]
+  const { title, name } = ORDER_TYPE_INFO[orderType]
+  const orderNoun = t(name)
   const [cases, setCases] = useState<CaseRow[]>([])
   const [search, setSearch] = useState('')
   // Filters from overview links (?progress=Awaiting Approval&createdFrom=…). undefined until the URL is read.

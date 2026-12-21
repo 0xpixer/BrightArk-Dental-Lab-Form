@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { translateActivity } from './activity'
 import { localizeDateLabel } from './dates'
+import { ES } from './es'
 import { ID } from './id'
 import { VI } from './vi'
 import { parseLocale } from './locales'
@@ -16,7 +17,7 @@ test('translates, fills placeholders and falls back to English', () => {
   assert.equal(english('Patient: {patientName}', { patientName: 'Ana' }), 'Patient: Ana')
 })
 
-for (const [language, dictionary] of Object.entries({ Indonesian: ID, Vietnamese: VI })) test(`${language} strings use only placeholders of their English text; only plural endings may be dropped`, () => {
+for (const [language, dictionary] of Object.entries({ Indonesian: ID, Vietnamese: VI, Spanish: ES })) test(`${language} strings use only placeholders of their English text; only plural endings may be dropped`, () => {
   for (const [source, translated] of Object.entries(dictionary)) {
     assert.ok(translated.trim(), source)
     const from = placeholders(source)
@@ -47,11 +48,18 @@ test('only supported languages are accepted', () => {
 })
 
 test('every language translates the same text', () => {
-  assert.deepEqual(Object.keys(VI).sort(), Object.keys(ID).sort())
+  for (const dictionary of [VI, ES]) assert.deepEqual(Object.keys(dictionary).sort(), Object.keys(ID).sort())
 })
 
 test('Vietnamese dates use the short month', () => {
   const vi = createTranslate('vi', VI)
   assert.equal(localizeDateLabel(vi, 'This month (Dec 2026)'), 'Tháng này (thg 12 2026)')
   assert.equal(translateActivity(vi, 'Status changed from Lab Designing to Shipped'), 'Trạng thái đổi từ Labo đang thiết kế sang Đã gửi hàng')
+})
+
+test('Spanish history, plurals and dates read naturally', () => {
+  const es = createTranslate('es', ES)
+  assert.equal(translateActivity(es, 'Status changed from Lab Designing to Shipped'), 'El estado cambió de En diseño a Enviado')
+  assert.equal(localizeDateLabel(es, 'This month (Dec 2026)'), 'Este mes (dic 2026)')
+  assert.equal(es('{total} {orderNoun} order{plural}', { total: 2, orderNoun: es('clear aligner'), plural: 's' }), '2 pedidos de alineadores')
 })

@@ -6,8 +6,8 @@
     color: #171717;
   }
 
-  /* Vietnamese capitalises only the first word of a label; its dictionary already does. */
-  :lang(vi) .capitalize {
+  /* These languages capitalise only the first word of a label; their dictionaries already do. */
+  :is(:lang(vi), :lang(es)) .capitalize {
     text-transform: none;
   }
 }

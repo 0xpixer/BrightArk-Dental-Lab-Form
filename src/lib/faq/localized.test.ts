@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { FAQ, searchFaq } from './faq'
+import { FAQ_ES } from './faq.es'
 import { FAQ_ID } from './faq.id'
 import { FAQ_VI } from './faq.vi'
 import { faqForLocale } from './localized'
 
 const numbers = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, '')).sort()
 
-for (const [language, faq] of Object.entries({ Indonesian: FAQ_ID, Vietnamese: FAQ_VI })) test(`the ${language} FAQ answers every English question in the same order`, () => {
+for (const [language, faq] of Object.entries({ Indonesian: FAQ_ID, Vietnamese: FAQ_VI, Spanish: FAQ_ES })) test(`the ${language} FAQ answers every English question in the same order`, () => {
   assert.deepEqual(Object.keys(faq), FAQ.map((category) => category.id))
   for (const category of FAQ) {
     const translated = faq[category.id].items
@@ -38,5 +39,12 @@ test('Vietnamese questions are found with and without tone marks', () => {
   assert.equal(searchFaq('Làm sạch khay niềng', faq)[0].q, 'Làm sạch khay niềng trong suốt như thế nào?')
   assert.equal(searchFaq('lam sach khay nieng', faq)[0].q, 'Làm sạch khay niềng trong suốt như thế nào?')
   assert.equal(searchFaq('đĩa ipr', faq)[0].q, 'Đĩa IPR gắn tay khoan dùng để làm gì?')
+  assert.ok(searchFaq('crowding', faq).length > 0)
+})
+
+test('Spanish questions are found with and without accents', () => {
+  const faq = faqForLocale('es')
+  assert.equal(searchFaq('¿Cómo limpio mis alineadores?', faq)[0].q, '¿Cómo limpio mis alineadores transparentes?')
+  assert.equal(searchFaq('que es la reduccion interproximal', faq)[0].q, '¿Qué es la reducción interproximal (IPR)?')
   assert.ok(searchFaq('crowding', faq).length > 0)
 })

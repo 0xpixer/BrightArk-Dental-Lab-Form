@@ -336,7 +336,9 @@ const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'are', 'to', 'do', 'does', 'i
   // Indonesian
   'apa', 'apakah', 'itu', 'saja', 'bagaimana', 'cara', 'berapa', 'kapan', 'mengapa', 'saya', 'untuk', 'dan', 'atau', 'di', 'yang', 'dengan', 'pada', 'saat', 'dari', 'ke',
   // Vietnamese, without tone marks
-  'la', 'gi', 'lam', 'nao', 'sao', 'vi', 'tai', 'co', 'khong', 'cho', 'va', 'cua', 'toi', 'khi', 'bao', 'nhieu', 'nhung', 'cac', 'nhu', 'duoc', 'de', 'voi', 'trong', 'mot', 'nen'])
+  'la', 'gi', 'lam', 'nao', 'sao', 'vi', 'tai', 'co', 'khong', 'cho', 'va', 'cua', 'toi', 'khi', 'bao', 'nhieu', 'nhung', 'cac', 'nhu', 'duoc', 'de', 'voi', 'trong', 'mot', 'nen',
+  // Spanish
+  'el', 'los', 'las', 'un', 'una', 'del', 'al', 'que', 'como', 'cual', 'cuales', 'cuanto', 'cuando', 'por', 'para', 'se', 'es', 'son', 'en', 'y', 'o', 'con', 'mi', 'mis', 'debo', 'puedo'])
 
 /** Lower-cased text without accents or tone marks: "Răng" becomes "rang". */
 export function foldText(text: string): string {
