@@ -49,15 +49,16 @@ test('a new Dental Lab order pre-fills a linked Dental Lab Finance row with its 
   assert.equal(row.sourceCreatedOn, '2026-11-19')
 })
 
-test('Finance tabs: Clear Aligners, Dental Lab, and Devices & Service for everything else', () => {
+test('Finance tabs: Clear Aligners, Occlusal Positioner, Dental Lab, and Devices & Service for everything else', () => {
   assert.deepEqual(financeTabCategories('aligners'), ['iAlign'])
+  assert.deepEqual(financeTabCategories('positioner'), ['Occlusal Positioner'])
   assert.deepEqual(financeTabCategories('dental'), ['Dental Lab'])
   assert.deepEqual(financeTabCategories('devices'), ['iScan', 'Others'])
   assert.equal(financeTabForCategory('Some new category'), 'devices')
   assert.equal(parseFinanceTab('dental'), 'dental')
   assert.equal(parseFinanceTab('devices'), 'devices')
   assert.equal(parseFinanceTab('overview'), 'overview')
-  assert.deepEqual(financeTabCategories('overview'), ['iAlign', 'iScan', 'Dental Lab', 'Others'])
+  assert.deepEqual(financeTabCategories('overview'), ['iAlign', 'Occlusal Positioner', 'iScan', 'Dental Lab', 'Others'])
   assert.equal(parseFinanceTab('aligners'), 'aligners')
   assert.equal(parseFinanceTab(null), 'overview')
   assert.equal(parseFinanceTab('anything'), 'overview')

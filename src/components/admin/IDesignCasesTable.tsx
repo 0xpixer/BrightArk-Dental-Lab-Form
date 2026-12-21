@@ -11,6 +11,8 @@ import { WearSchedulePanel } from '@/components/idesign/IDesignCaseDetail'
 import { getIDesignPlanApprovalState } from '@/lib/idesign/approval'
 import { IDESIGN_VIEW_BUTTON_CLASS, IDesignPlanReviewPanel } from '@/components/idesign/IDesignTreatmentPlans'
 import { IDesignPatientAvatar } from '@/components/idesign/IDesignPatientAvatar'
+import { OCCLUSAL_POSITIONER, ORDER_TYPE_INFO, caseContextFromPath } from '@/lib/idesign/orderTypes'
+import { positionerWearText, type PositionerDefaultWear } from '@/lib/idesign/positioner'
 import HScroll from '@/components/ui/HScroll'
 import { caseListHref, describeListFilters, LIST_FILTER_KEYS, parseCaseListFilters, type CaseListFilters } from '@/lib/overview/links'
 
@@ -22,7 +24,9 @@ interface CaseRow {
   latestProgress: string
   currentPlanVersion: number | null
   currentPlanStatus: string | null
-  course: { status: string; currentStep: number; totalSteps: number } | null
+  course: { status: string; currentStep: number; totalSteps: number; startDate: string; finishDate: string } | null
+  /** Occlusal positioners only: the wear period used while no schedule is set. */
+  defaultWear: PositionerDefaultWear | null
   updateTime: string
   doctorName: string | null
   doctorAccountId: number | null
@@ -45,8 +49,9 @@ interface SalesConflict { doctorId: number; doctorName: string; salesId: number;
 
 export function IDesignCasesTable() {
   const pathname = usePathname()
-  const newHref = pathname.startsWith('/portal') ? '/portal/idesign/orders/new' : '/admin/idesign/orders/new'
-  const detailBase = pathname.startsWith('/portal') ? '/portal/idesign/orders' : '/admin/idesign/orders'
+  const { orderType, listHref: detailBase } = caseContextFromPath(pathname)
+  const newHref = `${detailBase}/new`
+  const { title, name: orderNoun } = ORDER_TYPE_INFO[orderType]
   const [cases, setCases] = useState<CaseRow[]>([])
   const [search, setSearch] = useState('')
   // Filters from overview links (?progress=Awaiting Approval&createdFrom=…). undefined until the URL is read.
@@ -95,12 +100,12 @@ export function IDesignCasesTable() {
     setLoading(true)
     setError(null)
     try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' })
+      const params = new URLSearchParams({ page: String(page), limit: '20', orderType })
       if (search) params.set('search', search)
       if (linkFilters) new URLSearchParams(caseListHref('', linkFilters).replace(/^\?/, '')).forEach((value, key) => params.set(key, value))
       const response = await fetch(`/api/idesign/cases?${params}`, { cache: 'no-store' })
       const payload = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(payload.error || 'Unable to load clear aligner orders')
+      if (!response.ok) throw new Error(payload.error || `Unable to load ${orderNoun} orders`)
       setCases(payload.cases)
       setTotal(payload.pagination.total)
       setTotalPages(payload.pagination.totalPages)
@@ -113,9 +118,9 @@ export function IDesignCasesTable() {
       setCanManageSchedule(Boolean(payload.permissions?.canManageSchedule))
       setFilterNames(payload.filterNames ?? {})
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load clear aligner orders')
+      setError(loadError instanceof Error ? loadError.message : `Unable to load ${orderNoun} orders`)
     } finally { setLoading(false) }
-  }, [page, search, linkFilters])
+  }, [page, search, linkFilters, orderType, orderNoun])
 
   useEffect(() => { if (linkFilters === undefined) return; const timer = setTimeout(load, search ? 250 : 0); return () => clearTimeout(timer) }, [load, search, linkFilters])
 
@@ -153,15 +158,25 @@ export function IDesignCasesTable() {
   }
 
   return <section className="space-y-4">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div className="shrink-0"><h1 className="text-xl font-semibold text-text">Clear Aligners</h1><p className="mt-1 text-sm text-text-muted">{loading ? 'Loading orders...' : `${total} clear aligner order${total === 1 ? '' : 's'}`}</p>{progress && <button type="button" onClick={clearProgress} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-text bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700">Stage: {progress}<MorphIcon icon={X} className="h-3.5 w-3.5" /><span className="sr-only">Clear stage filter</span></button>}{otherChips.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5">{otherChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-text">{chip}</span>)}<button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear filters<MorphIcon icon={X} className="h-3.5 w-3.5" /></button></div>}</div><div className="flex items-center gap-2"><label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none"><span className="sr-only">Search clear aligner orders</span><span className="pointer-events-none absolute left-3 top-3"><MorphIcon icon={Search} className="h-4 w-4 text-text-muted" /></span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search patient or order number" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" /></label><IDesignNotifications />{canCreateCases && <Link href={newHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />New Order</Link>}</div></header>
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div className="shrink-0"><h1 className="text-xl font-semibold text-text">{title}</h1><p className="mt-1 text-sm text-text-muted">{loading ? 'Loading orders...' : `${total} ${orderNoun} order${total === 1 ? '' : 's'}`}</p>{progress && <button type="button" onClick={clearProgress} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-text bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700">Stage: {progress}<MorphIcon icon={X} className="h-3.5 w-3.5" /><span className="sr-only">Clear stage filter</span></button>}{otherChips.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5">{otherChips.map((chip) => <span key={chip} className="inline-flex h-7 items-center rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-text">{chip}</span>)}<button type="button" onClick={clearLinkFilters} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">Clear filters<MorphIcon icon={X} className="h-3.5 w-3.5" /></button></div>}</div><div className="flex items-center gap-2"><label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none"><span className="sr-only">Search {orderNoun} orders</span><span className="pointer-events-none absolute left-3 top-3"><MorphIcon icon={Search} className="h-4 w-4 text-text-muted" /></span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search patient or order number" className="h-10 w-full rounded-card border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10" /></label><IDesignNotifications />{canCreateCases && <Link href={newHref} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600"><MorphIcon icon={Plus} hoverIcon={CirclePlus} className="h-4 w-4" />New Order</Link>}</div></header>
         {error && <div role="alert" className="rounded-card border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-    <CasesTable cases={cases} loading={loading} detailBase={detailBase} canApprovePlans={canApprovePlans} canAssignOrders={canAssignOrders} canEditUpdateTime={canEditUpdateTime} canManageSchedule={canManageSchedule} expandedScheduleId={expandedScheduleId} setExpandedScheduleId={setExpandedScheduleId} expandedPlanId={expandedPlanId} setExpandedPlanId={setExpandedPlanId} setAssignmentCase={setAssignmentCase} reload={load} setError={setError} page={page} totalPages={totalPages} setPage={setPage} />
+    <CasesTable orderNoun={orderNoun} positioner={orderType === OCCLUSAL_POSITIONER} cases={cases} loading={loading} detailBase={detailBase} canApprovePlans={canApprovePlans} canAssignOrders={canAssignOrders} canEditUpdateTime={canEditUpdateTime} canManageSchedule={canManageSchedule} expandedScheduleId={expandedScheduleId} setExpandedScheduleId={setExpandedScheduleId} expandedPlanId={expandedPlanId} setExpandedPlanId={setExpandedPlanId} setAssignmentCase={setAssignmentCase} reload={load} setError={setError} page={page} totalPages={totalPages} setPage={setPage} />
     {salesConflict && <SalesConflictDialog conflict={salesConflict} currentSalesName={assignableAccounts.find((account) => account.id === salesConflict.currentSalesId)?.name ?? 'another sales rep'} saving={assigning} onKeep={() => setSalesConflict(null)} onConfirm={() => void makeDefaultSales(salesConflict)} />}
     {assignmentCase && <AssignmentDialog item={assignmentCase} accounts={assignableAccounts} saving={assigning} onCancel={() => setAssignmentCase(null)} onSave={assignOrder} />}
   </section>
 }
 
-function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrders, canEditUpdateTime, canManageSchedule, expandedScheduleId, setExpandedScheduleId, expandedPlanId, setExpandedPlanId, setAssignmentCase, reload, setError, page, totalPages, setPage }: {
+/** A positioner's wear: one set for three months unless a schedule was set. */
+function PositionerWear({ item, canSet, expanded, onSet }: { item: CaseRow; canSet: boolean; expanded: boolean; onSet: () => void }) {
+  const text = positionerWearText(item.course, item.defaultWear, new Date().toLocaleDateString('en-CA'))
+  return <div><p className="text-sm font-medium text-text">{text.progress}</p><p className="text-xs text-text-muted">{text.detail}</p>
+    {!item.course && canSet && <button type="button" onClick={onSet} aria-expanded={expanded} className="mt-1 inline-flex items-center text-xs font-semibold text-text underline-offset-4 hover:underline max-md:min-h-11 max-md:text-sm max-md:underline">Set schedule</button>}
+  </div>
+}
+
+function CasesTable({ orderNoun, positioner, cases, loading, detailBase, canApprovePlans, canAssignOrders, canEditUpdateTime, canManageSchedule, expandedScheduleId, setExpandedScheduleId, expandedPlanId, setExpandedPlanId, setAssignmentCase, reload, setError, page, totalPages, setPage }: {
+  orderNoun: string
+  positioner: boolean
   cases: CaseRow[]
   loading: boolean
   detailBase: string
@@ -185,7 +200,7 @@ function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrde
   const [openCardId, setOpenCardId] = useState<number | null>(null)
   return <div className="overflow-hidden rounded-card border border-border bg-surface">
     <div className="border-b border-border px-4 py-3"><h2 className="text-sm font-semibold text-text">Clinical Cases</h2></div>
-    <div className="divide-y divide-border md:hidden">{loading ? <p className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</p> : cases.length === 0 ? <p className="px-4 py-10 text-center text-sm text-text-muted">No clear aligner orders yet</p> : cases.map((item) => {
+    <div className="divide-y divide-border md:hidden">{loading ? <p className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</p> : cases.length === 0 ? <p className="px-4 py-10 text-center text-sm text-text-muted">No {orderNoun} orders yet</p> : cases.map((item) => {
       const approvalState = getIDesignPlanApprovalState(item.latestProgress, item.currentPlanStatus)
       const planExpanded = expandedPlanId === item.id && Boolean(item.currentPlanVersion)
       const togglePlans = () => setExpandedPlanId((current) => current === item.id ? null : item.id)
@@ -194,19 +209,19 @@ function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrde
       return <article key={item.id} className={`px-4 ${cardOpen ? 'space-y-3 bg-bg/40 py-4' : 'py-3'}`}>
         <button type="button" onClick={() => setOpenCardId((current) => current === item.id ? null : item.id)} aria-expanded={cardOpen} aria-controls={`case-card-${item.id}`} className="flex w-full items-center gap-3 text-left"><IDesignPatientAvatar name={item.patientName} files={item.fileUrls} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-text">{item.patientName}</p><p className="mt-0.5 truncate text-xs text-text-muted">{item.orderNo}{item.gender ? ` · ${item.gender}` : ''}</p></div><span className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${IDESIGN_PROGRESS_STYLES[item.latestProgress] ?? 'border-border bg-bg text-text-muted'}`}>{item.latestProgress}</span><MorphIcon icon={ChevronDown} className={`h-4 w-4 shrink-0 text-text-muted transition-transform ${cardOpen ? 'rotate-180' : ''}`} /></button>
         {cardOpen && <div id={`case-card-${item.id}`} className="space-y-3">
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs"><div className="min-w-0"><dt className="text-text-muted">Doctor</dt><dd className="truncate text-sm text-text">{item.doctorName || 'Unassigned'}</dd></div><div className="min-w-0"><dt className="text-text-muted">Update Time</dt><dd className="text-sm text-text">{canEditUpdateTime ? <InlineUpdateTime caseId={item.id} value={item.updateTime} onSaved={reload} onError={setError} /> : formatDate(item.updateTime)}</dd></div><div className="col-span-2 min-w-0"><dt className="text-text-muted">Est. Wear Schedule</dt><dd className="text-sm text-text">{item.course ? <>Stage {item.course.currentStep} of {item.course.totalSteps} <span className="text-xs capitalize text-text-muted">· {item.course.status}</span></> : canManageSchedule ? <button type="button" onClick={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} aria-expanded={scheduleExpanded} className="inline-flex min-h-11 items-center text-sm font-semibold text-text underline underline-offset-4">Set schedule</button> : <span className="text-text-muted">Not scheduled</span>}</dd></div>{canAssignOrders && <div className="col-span-2 min-w-0"><dt className="text-text-muted">Account Access</dt><dd className="text-xs text-text">Doctor: {item.assignedDoctorName || 'Unassigned'} · Sales: {item.assignedSalesName || 'Unassigned'}<button type="button" onClick={() => setAssignmentCase(item)} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-text underline-offset-4 hover:underline"><MorphIcon icon={Link2} hoverIcon={UserRoundCheck} className="h-3.5 w-3.5" />Manage access</button></dd></div>}</dl>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs"><div className="min-w-0"><dt className="text-text-muted">Doctor</dt><dd className="truncate text-sm text-text">{item.doctorName || 'Unassigned'}</dd></div><div className="min-w-0"><dt className="text-text-muted">Update Time</dt><dd className="text-sm text-text">{canEditUpdateTime ? <InlineUpdateTime caseId={item.id} value={item.updateTime} onSaved={reload} onError={setError} /> : formatDate(item.updateTime)}</dd></div><div className="col-span-2 min-w-0"><dt className="text-text-muted">Est. Wear Schedule</dt><dd className="text-sm text-text">{positioner ? <PositionerWear item={item} canSet={canManageSchedule} expanded={scheduleExpanded} onSet={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} /> : item.course ? <>Stage {item.course.currentStep} of {item.course.totalSteps} <span className="text-xs capitalize text-text-muted">· {item.course.status}</span></> : canManageSchedule ? <button type="button" onClick={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} aria-expanded={scheduleExpanded} className="inline-flex min-h-11 items-center text-sm font-semibold text-text underline underline-offset-4">Set schedule</button> : <span className="text-text-muted">Not scheduled</span>}</dd></div>{canAssignOrders && <div className="col-span-2 min-w-0"><dt className="text-text-muted">Account Access</dt><dd className="text-xs text-text">Doctor: {item.assignedDoctorName || 'Unassigned'} · Sales: {item.assignedSalesName || 'Unassigned'}<button type="button" onClick={() => setAssignmentCase(item)} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-text underline-offset-4 hover:underline"><MorphIcon icon={Link2} hoverIcon={UserRoundCheck} className="h-3.5 w-3.5" />Manage access</button></dd></div>}</dl>
         <div className="flex flex-wrap items-center gap-2">{item.currentPlanVersion ? approvalState.approved
           ? <button type="button" onClick={togglePlans} aria-expanded={planExpanded} aria-label={`View approved treatment plans for ${item.patientName}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-text-muted hover:text-text">Plan approved<MorphIcon icon={ChevronDown} className={`h-3 w-3 transition-transform ${planExpanded ? 'rotate-180' : ''}`} /></button>
           : <><button type="button" onClick={togglePlans} aria-expanded={planExpanded} aria-label={`View & Approve treatment plans for ${item.patientName}`} className={IDESIGN_VIEW_BUTTON_CLASS}>View &amp; Approve<MorphIcon icon={ChevronDown} className={`h-3 w-3 transition-transform ${planExpanded ? 'rotate-180' : ''}`} /></button><span className="text-xs font-medium text-text-muted">Latest V{item.currentPlanVersion}</span></>
           : <p className="text-sm font-medium text-text-muted">No plan</p>}<Link href={`${detailBase}/${item.id}`} className="ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-text underline-offset-4 hover:underline">Details</Link></div>
         {planExpanded && <div className="-mx-4 border-t border-border bg-bg/40 px-2 py-3"><IDesignPlanReviewPanel caseId={item.id} onApproved={reload} /></div>}
-        {scheduleExpanded && <div className="-mx-4 border-t border-border bg-bg/40 px-2 py-3"><WearSchedulePanel course={null} importedTotalSteps={item.importedTotalSteps ?? undefined} canManage caseId={item.id} reload={reload} /></div>}
+        {scheduleExpanded && <div className="-mx-4 border-t border-border bg-bg/40 px-2 py-3"><WearSchedulePanel positioner={positioner} defaultWear={item.defaultWear} course={null} importedTotalSteps={item.importedTotalSteps ?? undefined} canManage caseId={item.id} reload={reload} /></div>}
         </div>}
       </article>
     })}</div>
     <HScroll className="hidden md:block"><table className={`w-full ${canAssignOrders ? 'min-w-[1120px]' : 'min-w-[940px]'}`}>
       <thead className="border-b border-border bg-bg text-left text-xs font-semibold uppercase text-text-muted"><tr><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Doctor</th>{canAssignOrders && <th className="px-4 py-3">Account Access</th>}<th className="px-4 py-3">Status</th><th className="px-4 py-3">Treatment Plan</th><th className="px-4 py-3">Est. Wear Schedule</th><th className="px-4 py-3">Update Time</th></tr></thead>
-      <tbody>{loading ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</td></tr> : cases.length === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">No clear aligner orders yet</td></tr> : cases.map((item) => {
+      <tbody>{loading ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">Loading orders...</td></tr> : cases.length === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-text-muted">No {orderNoun} orders yet</td></tr> : cases.map((item) => {
         const approvalState = getIDesignPlanApprovalState(item.latestProgress, item.currentPlanStatus)
         const planExpanded = expandedPlanId === item.id && Boolean(item.currentPlanVersion)
         const togglePlans = () => setExpandedPlanId((current) => current === item.id ? null : item.id)
@@ -221,11 +236,11 @@ function CasesTable({ cases, loading, detailBase, canApprovePlans, canAssignOrde
               ? <button type="button" onClick={togglePlans} aria-expanded={planExpanded} aria-label={`View approved treatment plans for ${item.patientName}`} className="inline-flex items-center gap-1 px-0.5 text-xs font-medium text-text-muted hover:text-text">Approved<MorphIcon icon={ChevronDown} className={`h-3 w-3 transition-transform ${planExpanded ? 'rotate-180' : ''}`} /></button>
               : <div className="flex w-fit flex-col items-start gap-1.5"><button type="button" onClick={togglePlans} aria-expanded={planExpanded} aria-label={`View & Approve treatment plans for ${item.patientName}`} className={IDESIGN_VIEW_BUTTON_CLASS}>View &amp; Approve<MorphIcon icon={ChevronDown} className={`h-3 w-3 transition-transform ${planExpanded ? 'rotate-180' : ''}`} /></button><span className="px-0.5 text-xs font-medium text-text-muted">Latest V{item.currentPlanVersion}</span></div>
               : <p className="text-sm font-medium text-text-muted">No plan</p>}</td>
-            <td className="px-4 py-3">{item.course ? <><p className="text-sm font-medium text-text">Stage {item.course.currentStep} of {item.course.totalSteps}</p><p className="text-xs capitalize text-text-muted">{item.course.status}</p></> : canManageSchedule ? <button type="button" onClick={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} aria-expanded={scheduleExpanded} className="text-xs font-semibold text-text underline-offset-4 hover:underline">Set schedule</button> : <span className="text-sm text-text-muted">Not scheduled</span>}</td>
+            <td className="px-4 py-3">{positioner ? <PositionerWear item={item} canSet={canManageSchedule} expanded={scheduleExpanded} onSet={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} /> : item.course ? <><p className="text-sm font-medium text-text">Stage {item.course.currentStep} of {item.course.totalSteps}</p><p className="text-xs capitalize text-text-muted">{item.course.status}</p></> : canManageSchedule ? <button type="button" onClick={() => setExpandedScheduleId((current) => current === item.id ? null : item.id)} aria-expanded={scheduleExpanded} className="text-xs font-semibold text-text underline-offset-4 hover:underline">Set schedule</button> : <span className="text-sm text-text-muted">Not scheduled</span>}</td>
             <td className="px-4 py-3 text-sm text-text-muted">{canEditUpdateTime ? <InlineUpdateTime caseId={item.id} value={item.updateTime} onSaved={reload} onError={setError} /> : formatDate(item.updateTime)}</td>
           </tr>
           {planExpanded && <tr className="border-b border-border bg-bg/40"><td colSpan={columnCount} className="p-4"><IDesignPlanReviewPanel caseId={item.id} onApproved={reload} /></td></tr>}
-          {scheduleExpanded && <tr className="border-b border-border bg-bg/40"><td colSpan={columnCount} className="p-4"><WearSchedulePanel course={null} importedTotalSteps={item.importedTotalSteps ?? undefined} canManage caseId={item.id} reload={reload} /></td></tr>}
+          {scheduleExpanded && <tr className="border-b border-border bg-bg/40"><td colSpan={columnCount} className="p-4"><WearSchedulePanel positioner={positioner} defaultWear={item.defaultWear} course={null} importedTotalSteps={item.importedTotalSteps ?? undefined} canManage caseId={item.id} reload={reload} /></td></tr>}
         </Fragment>
       })}</tbody>
     </table></HScroll>

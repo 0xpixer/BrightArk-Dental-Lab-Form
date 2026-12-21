@@ -2,9 +2,12 @@ import { NextResponse } from 'next/server'
 import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
-import { adminUsers, idesignCaseActivities, idesignCases, idesignOrders, idesignTreatmentCourses, idesignTreatmentPlans, idesignTreatmentSteps, orderDrafts, orders } from '@/lib/db/schema'
+import { adminUsers, alignerProduction, idesignCaseActivities, idesignCases, idesignOrders, idesignTreatmentCourses, idesignTreatmentPlans, idesignTreatmentSteps, orderDrafts, orders } from '@/lib/db/schema'
 import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
 import { getIDesignCaseAccessCondition } from '@/lib/idesign/access'
+import { CLEAR_ALIGNER, OCCLUSAL_POSITIONER, type IDesignOrderType } from '@/lib/idesign/orderTypes'
+import { defaultPositionerWear, positionerStages } from '@/lib/idesign/positioner'
+import { productionToday } from '@/lib/idesign/productionServer'
 import { dateInTimezone } from '@/lib/idesign/schedule'
 import { financeTabForCategory, FINANCE_CATEGORY_TABS } from '@/lib/finance/calc'
 import { financeVisibleCondition, getFinanceScope } from '@/lib/finance/server'
@@ -20,6 +23,7 @@ import {
   buildFinanceSummary,
   buildLabExtras,
   type PartnerAlignerCaseInput,
+  type PartnerCourseInput,
   type PartnerLabOrderInput,
 } from '@/lib/overview/partner'
 
@@ -32,7 +36,8 @@ export async function GET(request: Request) {
 
   const userId = Number(session!.user.id)
   const { searchParams } = new URL(request.url)
-  const tab = searchParams.get('tab') === 'lab' ? 'lab' : 'aligners'
+  const requestedTab = searchParams.get('tab')
+  const tab = requestedTab === 'lab' || requestedTab === 'positioner' ? requestedTab : 'aligners'
   const db = getDb()
 
   // Resolve the doctor scope: a portal user sees one doctor; sales may narrow to one assigned doctor.
@@ -97,8 +102,8 @@ export async function GET(request: Request) {
   }
 
   // Aligner cases are needed for the aligner tab and for the sales "My doctors" table on either tab.
-  const loadAlignerCases = async (): Promise<PartnerAlignerCaseInput[]> => {
-    const conditions: SQL[] = []
+  const loadCases = async (orderType: IDesignOrderType): Promise<PartnerAlignerCaseInput[]> => {
+    const conditions: SQL[] = [eq(idesignCases.orderType, orderType)]
     const access = await getIDesignCaseAccessCondition(userId, role)
     if (access) conditions.push(access)
     if (doctorId && isSalesRole(role)) conditions.push(eq(idesignCases.doctorAccountId, doctorId))
@@ -120,7 +125,7 @@ export async function GET(request: Request) {
       .leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId))
       .leftJoin(adminUsers, eq(adminUsers.id, idesignCases.doctorAccountId))
       .leftJoin(idesignTreatmentCourses, eq(idesignTreatmentCourses.caseId, idesignCases.id))
-      .where(conditions.length ? and(...conditions) : undefined)
+      .where(and(...conditions))
     return rows.map((row) => {
       const updated = row.updatedAt.toISOString()
       return {
@@ -161,10 +166,11 @@ export async function GET(request: Request) {
     }
   }
 
-  if (tab === 'aligners') {
-    const cases = await loadAlignerCases()
+  if (tab !== 'lab') {
+    const positioner = tab === 'positioner'
+    const cases = await loadCases(positioner ? OCCLUSAL_POSITIONER : CLEAR_ALIGNER)
     const caseIds = cases.map((row) => row.id)
-    const [courses, activities, lab, approvals] = await Promise.all([
+    const [courses, activities, lab, approvals, deliveries] = await Promise.all([
       caseIds.length
         ? db.select({ id: idesignTreatmentCourses.id, caseId: idesignTreatmentCourses.caseId, totalSteps: idesignTreatmentCourses.totalSteps, status: idesignTreatmentCourses.status, timezone: idesignTreatmentCourses.timezone })
           .from(idesignTreatmentCourses).where(and(inArray(idesignTreatmentCourses.caseId, caseIds), eq(idesignTreatmentCourses.status, 'active')))
@@ -182,6 +188,9 @@ export async function GET(request: Request) {
         ? db.select({ caseId: idesignTreatmentPlans.caseId, approvedAt: idesignTreatmentPlans.approvedAt })
           .from(idesignTreatmentPlans).where(and(inArray(idesignTreatmentPlans.caseId, caseIds), eq(idesignTreatmentPlans.status, 'approved')))
         : Promise.resolve([]),
+      positioner && caseIds.length
+        ? db.select({ caseId: alignerProduction.caseId, deliveredOn: alignerProduction.batchDeliveredOn }).from(alignerProduction).where(inArray(alignerProduction.caseId, caseIds))
+        : Promise.resolve([]),
     ])
     // Earliest approval per case, for the "approved this month" card.
     const approvedOnByCase = new Map<number, string>()
@@ -196,18 +205,28 @@ export async function GET(request: Request) {
       ? await db.select({ courseId: idesignTreatmentSteps.courseId, stepNumber: idesignTreatmentSteps.stepNumber, suggestedStartDate: idesignTreatmentSteps.suggestedStartDate, suggestedEndDate: idesignTreatmentSteps.suggestedEndDate })
         .from(idesignTreatmentSteps).where(inArray(idesignTreatmentSteps.courseId, courseIds)).orderBy(asc(idesignTreatmentSteps.stepNumber))
       : []
-    const courseInputs = courses.map((course) => ({
+    const courseInputs: PartnerCourseInput[] = courses.map((course) => ({
       caseId: course.caseId,
       totalSteps: course.totalSteps,
       status: course.status,
       today: dateInTimezone(new Date(), course.timezone),
       stages: stages.filter((stage) => stage.courseId === course.id),
     }))
+    if (positioner) {
+      // Without a set schedule a positioner is worn for the default three months from delivery.
+      const deliveredOnByCase = new Map(deliveries.map((row) => [row.caseId, row.deliveredOn]))
+      const wearToday = productionToday()
+      for (const row of cases) {
+        if (row.hasCourse) continue
+        const wear = defaultPositionerWear(row.latestProgress, deliveredOnByCase.get(row.id), wearToday)
+        if (wear.status === 'active' && wear.startDate) courseInputs.push({ caseId: row.id, totalSteps: wear.sets, status: 'active', today: wearToday, stages: positionerStages(wear.startDate, wear.sets) })
+      }
+    }
     return NextResponse.json({
       ...base,
-      aligners: buildAlignerOverview(cases.map((row) => ({ ...row, approvedOn: approvedOnByCase.get(row.id) ?? null })), courseInputs),
+      aligners: buildAlignerOverview(cases.map((row) => ({ ...row, hasCourse: positioner || row.hasCourse, approvedOn: approvedOnByCase.get(row.id) ?? null })), courseInputs),
       activity: activities.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
-      doctorSummaries: isSalesRole(role) && !doctorId ? buildDoctorSummaries(doctors, cases, lab?.rows ?? []) : [],
+      doctorSummaries: isSalesRole(role) && !doctorId && !positioner ? buildDoctorSummaries(doctors, cases, lab?.rows ?? []) : [],
     })
   }
 
@@ -222,7 +241,7 @@ export async function GET(request: Request) {
     isPortalRole(role)
       ? db.select({ id: orderDrafts.id, formData: orderDrafts.formData, updatedAt: orderDrafts.updatedAt }).from(orderDrafts).where(eq(orderDrafts.ownerId, ownerId!)).orderBy(desc(orderDrafts.updatedAt)).limit(5)
       : Promise.resolve([]),
-    isSalesRole(role) && !doctorId ? loadAlignerCases() : Promise.resolve([]),
+    isSalesRole(role) && !doctorId ? loadCases(CLEAR_ALIGNER) : Promise.resolve([]),
   ])
 
   return NextResponse.json({

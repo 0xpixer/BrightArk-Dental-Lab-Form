@@ -11,36 +11,43 @@ import {
   calculateTreatmentSteps,
   dateInTimezone,
   recalculateRemainingSteps,
-  startTreatmentCourseSchema,
+  MAX_STAGE_DAYS,
+  startTreatmentCourseSchemaFor,
   suggestedChangeDate,
-  updateTreatmentDurationsSchema,
+  updateTreatmentDurationsSchemaFor,
 } from '@/lib/idesign/schedule'
+import { OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
+import { POSITIONER_MAX_SET_DAYS } from '@/lib/idesign/positioner'
 import { getAccessibleIDesignCase, recordIDesignActivity, sessionActor } from '@/lib/idesign/workflow'
 
 const dateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)))
-const resetActionSchema = z.object({
+const maxStageDays = (orderType: string) => orderType === OCCLUSAL_POSITIONER ? POSITIONER_MAX_SET_DAYS : MAX_STAGE_DAYS
+const stageNoun = (orderType: string) => orderType === OCCLUSAL_POSITIONER ? 'Set' : 'Stage'
+const stageCount = (orderType: string, count: number) => orderType === OCCLUSAL_POSITIONER ? `${count} ${count === 1 ? 'set' : 'sets'}` : `${count} stages`
+
+const resetActionSchema = (maxDays: number) => z.object({
   action: z.literal('reset'),
   startDate: dateValue,
   totalSteps: z.number().int().min(1).max(100),
-  defaultDurationDays: z.number().int().min(1).max(60),
-  durations: z.array(z.number().int().min(1).max(60)).min(1).max(100),
+  defaultDurationDays: z.number().int().min(1).max(maxDays),
+  durations: z.array(z.number().int().min(1).max(maxDays)).min(1).max(100),
   timezone: z.string().trim().min(1).max(80),
 }).superRefine((value, context) => {
   if (value.durations.length !== value.totalSteps) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['durations'], message: 'Add a duration for every stage' })
   }
 })
-const actionSchema = z.union([
+const actionSchema = (maxDays: number) => z.union([
   z.object({ action: z.literal('pause') }),
   z.object({ action: z.literal('resume'), actualDate: dateValue }),
-  z.object({ action: z.literal('update_durations'), durations: updateTreatmentDurationsSchema.shape.durations }),
-  resetActionSchema,
+  z.object({ action: z.literal('update_durations'), durations: updateTreatmentDurationsSchemaFor(maxDays).shape.durations }),
+  resetActionSchema(maxDays),
 ])
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   const context = await scheduleContext(params.id)
   if ('response' in context) return context.response
-  const parsed = startTreatmentCourseSchema.safeParse(await request.json().catch(() => null))
+  const parsed = startTreatmentCourseSchemaFor(maxStageDays(context.caseRow.orderType)).safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Check the schedule' }, { status: 400 })
 
   const db = getDb()
@@ -69,14 +76,14 @@ export async function POST(request: Request, { params }: { params: { id: string 
     status: automaticProgress.stageStatuses.get(step.stepNumber) ?? 'scheduled',
   })))
   if (context.caseRow.importedOrderId) await db.update(idesignOrders).set({ totalSteps: String(parsed.data.totalSteps), updatedAt: new Date() }).where(eq(idesignOrders.id, context.caseRow.importedOrderId))
-  await recordIDesignActivity({ caseId: context.caseRow.id, eventType: 'schedule_started', detail: `Wear schedule started with ${parsed.data.totalSteps} stages`, ...sessionActor(context.session) })
+  await recordIDesignActivity({ caseId: context.caseRow.id, eventType: 'schedule_started', detail: `Wear schedule started with ${stageCount(context.caseRow.orderType, parsed.data.totalSteps)}`, ...sessionActor(context.session) })
   return NextResponse.json({ success: true, course }, { status: 201 })
 }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const context = await scheduleContext(params.id)
   if ('response' in context) return context.response
-  const parsed = actionSchema.safeParse(await request.json().catch(() => null))
+  const parsed = actionSchema(maxStageDays(context.caseRow.orderType)).safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid schedule action' }, { status: 400 })
 
   const db = getDb()
@@ -115,7 +122,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       sourceUpdatedOn: dateInTimezone(now, reset.timezone),
       updatedAt: now,
     }).where(eq(idesignOrders.id, context.caseRow.importedOrderId))
-    await activity(context, 'schedule_reset', `Wear schedule reset to ${reset.totalSteps} stages from ${reset.startDate}`)
+    await activity(context, 'schedule_reset', `Wear schedule reset to ${stageCount(context.caseRow.orderType, reset.totalSteps)} from ${reset.startDate}`)
     return NextResponse.json({ success: true })
   }
 
@@ -124,7 +131,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const currentStage = automaticProgress?.currentStage ?? course.currentStep
     await db.update(idesignTreatmentCourses).set({ currentStep: currentStage, status: 'paused', nextSuggestedChange: null, updatedAt: now }).where(eq(idesignTreatmentCourses.id, course.id))
     if (automaticProgress) await Promise.all(steps.map((step) => db.update(idesignTreatmentSteps).set({ status: automaticProgress.stageStatuses.get(step.stepNumber) ?? step.status }).where(eq(idesignTreatmentSteps.id, step.id))))
-    await activity(context, 'schedule_paused', `Treatment paused at Stage ${currentStage}`)
+    await activity(context, 'schedule_paused', `Treatment paused at ${stageNoun(context.caseRow.orderType)} ${currentStage}`)
     return NextResponse.json({ success: true })
   }
 

@@ -1,5 +1,7 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
+import { OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
+import { ALIGNER_CATEGORY, POSITIONER_CATEGORY } from './calc'
 import { adminUsers, idesignOrders, salesDoctorAssignments, type NewIDesignOrder } from '@/lib/db/schema'
 
 interface Account { id: number; fullName: string | null; username: string; country?: string | null }
@@ -7,6 +9,8 @@ interface Account { id: number; fullName: string | null; username: string; count
 export interface FinanceSourceCase {
   id: number
   orderNo: string
+  /** Clear aligner when omitted. */
+  orderType?: string
   patientName: string
   doctorAccountId: number | null
   salesAccountId: number | null
@@ -31,14 +35,14 @@ function isoDate(value: Date) {
   return value.toISOString().slice(0, 10)
 }
 
-/** The Finance row pre-filled for a new clear aligner case. Prices stay empty for admin. */
+/** The Finance row pre-filled for a new clear aligner or occlusal positioner case. Prices stay empty for admin. */
 export function buildCaseFinanceRow(caseRow: FinanceSourceCase, doctor: Account | null, sales: Account | null): NewIDesignOrder {
   const created = isoDate(caseRow.createdAt)
   return {
     caseId: caseRow.id,
     orderNo: caseRow.orderNo,
     patientName: caseRow.patientName,
-    category: 'iAlign',
+    category: caseRow.orderType === OCCLUSAL_POSITIONER ? POSITIONER_CATEGORY : ALIGNER_CATEGORY,
     doctorAccountId: doctor?.id ?? null,
     doctorName: accountName(doctor) ?? '-',
     salesAccountId: sales?.id ?? null,

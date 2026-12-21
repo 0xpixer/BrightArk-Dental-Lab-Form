@@ -7,6 +7,7 @@ import { notifyLarkOfAlignerCase, type LarkAlignerEvent } from '@/lib/lark'
 export interface AlignerCaseRow {
   id: number
   orderNo: string
+  orderType: string
   patientName: string
   doctorAccountId: number | null
   importedOrderId: number | null
@@ -28,7 +29,7 @@ export async function resolveAlignerDoctor(caseRow: AlignerCaseRow) {
 }
 
 /**
- * Queues a Lark message for a clear aligner order in the background.
+ * Queues a Lark message for a clear aligner or occlusal positioner order in the background.
  * Never throws and never delays the response; skips when LARK_ALIGNER_WEBHOOK_URL is unset.
  * Set LARK_ALIGNER_WEBHOOK_SECRET when the bot has signature verification enabled.
  */
@@ -48,6 +49,7 @@ export function queueAlignerLarkNotification(
       await notifyLarkOfAlignerCase(event, {
         id: caseRow.id,
         orderNo: caseRow.orderNo,
+        orderType: caseRow.orderType,
         patientName: caseRow.patientName,
         doctorName,
         clinic,

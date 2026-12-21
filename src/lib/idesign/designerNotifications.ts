@@ -1,5 +1,6 @@
 import { waitUntil } from '@vercel/functions'
 import type { LarkAlignerEvent } from '@/lib/lark'
+import { orderTypeInfo } from '@/lib/idesign/orderTypes'
 import { notifyIDesignCase } from '@/lib/idesign/notifications'
 import { resolveAlignerDoctor, type AlignerCaseRow } from '@/lib/idesign/larkAligner'
 
@@ -8,6 +9,8 @@ export type DesignerEvent = LarkAlignerEvent | 'resubmitted'
 export interface DesignerNotificationInput {
   caseId: number
   orderNo: string
+  /** Clear aligner when omitted. */
+  orderType?: string
   patientName: string
   doctorName: string | null
   clinic: string | null
@@ -19,6 +22,7 @@ export interface DesignerNotificationInput {
 /** Builds the in-app/email notification sent to treatment plan designers for a clear aligner event. */
 export function buildDesignerNotification(event: DesignerEvent, input: DesignerNotificationInput) {
   const patient = input.patientName.trim() || 'Not provided'
+  const { name } = orderTypeInfo(input.orderType)
   const details = [
     `Order: ${input.orderNo}`,
     `Doctor: ${input.doctorName?.trim() || 'Not assigned'}`,
@@ -38,7 +42,7 @@ export function buildDesignerNotification(event: DesignerEvent, input: DesignerN
   if (event === 'resubmitted') {
     return {
       type: 'designer_case_resubmitted',
-      title: `Clear aligner order resubmitted — ${input.orderNo}`,
+      title: `${name[0].toUpperCase()}${name.slice(1)} order resubmitted — ${input.orderNo}`,
       body: `The case information for ${patient} was updated and the order was resubmitted.\n\n${details}`,
       // A case can be returned and resubmitted more than once.
       dedupeKey: `designer-case-resubmitted-${input.caseId}-${(input.occurredAt ?? new Date()).getTime()}`,
@@ -46,8 +50,8 @@ export function buildDesignerNotification(event: DesignerEvent, input: DesignerN
   }
   return {
     type: 'designer_case_submitted',
-    title: `New clear aligner order — ${input.orderNo}`,
-    body: `A new clear aligner order was submitted for ${patient}.\n\n${details}`,
+    title: `New ${name} order — ${input.orderNo}`,
+    body: `A new ${name} order was submitted for ${patient}.\n\n${details}`,
     dedupeKey: `designer-case-submitted-${input.caseId}`,
   }
 }
@@ -69,6 +73,7 @@ export function queueDesignerAlignerNotification(
       const notification = buildDesignerNotification(event, {
         caseId: caseRow.id,
         orderNo: caseRow.orderNo,
+        orderType: caseRow.orderType,
         patientName: caseRow.patientName,
         doctorName,
         clinic,

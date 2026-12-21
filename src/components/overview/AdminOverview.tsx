@@ -36,6 +36,8 @@ import {
   X,
 } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
+import type { FinanceTab } from '@/lib/finance/calc'
+import { caseListPath, CLEAR_ALIGNER, OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
 import { categoryLabel, IDESIGN_PROGRESS_COLORS, IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
 import { ORDER_STATUS_CHART_COLORS, ORDER_STATUS_OPTIONS, ORDER_TERMINAL_STATUSES } from '@/lib/orderStatus'
 import type { CurrencyAmount, TrendPoint } from '@/lib/overview/partner'
@@ -62,20 +64,24 @@ import {
 } from './PartnerOverview'
 import HScroll from '@/components/ui/HScroll'
 
-type Tab = 'aligners' | 'lab' | 'devices'
+type Tab = 'aligners' | 'positioner' | 'lab' | 'devices'
 type Viewer = 'admin' | 'sales' | 'designer'
 
-const ALIGNER_LIST = '/admin/idesign/orders'
+/** Clear Aligners and Occlusal Positioner share one tab layout; sales targets are for clear aligners only. */
+const CASE_TABS = {
+  aligners: { list: caseListPath('admin', CLEAR_ALIGNER), payments: 'Aligner payments', cases: 'Clear Aligner Cases' },
+  positioner: { list: caseListPath('admin', OCCLUSAL_POSITIONER), payments: 'Occlusal positioner payments', cases: 'Occlusal Positioner Cases' },
+} as const
 const LAB_LIST = '/admin/submissions'
 const FINANCE = '/admin/finance'
 const LAB_ACTIVE_STATUSES = ORDER_STATUS_OPTIONS.map((option) => option.value).filter((status) => !ORDER_TERMINAL_STATUSES.includes(status))
 
-const TABS: Array<[Tab, string]> = [['aligners', 'Clear Aligners'], ['lab', 'Dental Lab'], ['devices', 'Devices & Services']]
+const TABS: Array<[Tab, string]> = [['aligners', 'Clear Aligners'], ['positioner', 'Occlusal Positioner'], ['lab', 'Dental Lab'], ['devices', 'Devices & Services']]
 
 // Follow-up queues scroll inside the panel so a long backlog does not push the rest of the page down.
 const FOLLOW_UP_SCROLL = '-mr-2 max-h-[360px] space-y-5 overflow-y-auto overscroll-contain pr-2 sm:max-h-[400px]'
 
-const CATEGORY_COLORS: Record<string, string> = { iAlign: '#171717', iScan: '#f97316', 'Dental Lab': '#06b6d4', Others: '#a3a3a3' }
+const CATEGORY_COLORS: Record<string, string> = { iAlign: '#171717', 'Occlusal Positioner': '#3b82f6', iScan: '#f97316', 'Dental Lab': '#06b6d4', Others: '#a3a3a3' }
 
 const ALIGNER_QUEUE_LABELS: Record<string, { title: string; hint: string; tone: 'primary' | 'neutral' }> = {
   design: { title: 'In design for 3+ days', hint: 'Publish a plan', tone: 'primary' },
@@ -186,7 +192,8 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const requested = params.get('tab')
-    if (!designer && (requested === 'lab' || params.get('view') === 'dental-lab')) setTab('lab')
+    if (requested === 'positioner') setTab('positioner')
+    else if (!designer && (requested === 'lab' || params.get('view') === 'dental-lab')) setTab('lab')
     else if (!designer && requested === 'devices') setTab('devices')
     setFilters(Object.fromEntries(URL_FILTER_KEYS.map((key) => [key, params.get(key)?.trim() ?? ''])) as unknown as Filters)
     setReady(true)
@@ -261,19 +268,17 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-10" onClickCapture={rememberOverviewReturn}>
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col items-stretch gap-4 sm:items-start xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Operations</p>
           <h1 className="mt-1 text-2xl font-semibold leading-tight text-text sm:text-[28px]">{designer ? 'Design overview' : 'Overview'}{filters.country ? <span className="text-text-muted"> · {filters.country}</span> : ''}</h1>
           <p className="mt-1 text-sm text-text-muted">{designer ? 'Cases waiting on design and approval.' : 'What needs follow-up across BrightArk today.'}</p>
         </div>
-        {!designer && (
-          <nav className="grid grid-cols-3 rounded-card border border-border bg-surface p-1 sm:inline-grid" aria-label="Overview section">
-            {TABS.map(([value, label]) => (
-              <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`h-10 rounded px-2 text-[13px] font-semibold transition-colors sm:h-9 sm:px-5 sm:text-sm ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{label}</button>
-            ))}
-          </nav>
-        )}
+        <nav className={`grid grid-cols-2 rounded-card border border-border bg-surface p-1 sm:inline-grid ${designer ? '' : 'sm:grid-cols-[repeat(4,auto)]'}`} aria-label="Overview section">
+          {TABS.filter(([value]) => !designer || value in CASE_TABS).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`h-10 whitespace-nowrap rounded px-2 text-[13px] font-semibold transition-colors sm:h-9 sm:px-4 sm:text-sm ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{label}</button>
+          ))}
+        </nav>
       </header>
 
       {/* Filters: always visible on desktop, collapsible on phones (the period stays visible). */}
@@ -307,7 +312,7 @@ export function AdminOverview({ viewer: initialViewer = 'admin' }: { viewer?: Vi
         </div>
       )}
 
-      {tab === 'aligners' && <AlignerTab data={alignerData} loading={loading || !alignerData} links={links} onEditTargets={() => setEditingTargets(true)} />}
+      {(tab === 'aligners' || tab === 'positioner') && <AlignerTab key={tab} tab={tab} data={alignerData} loading={loading || !alignerData} links={links} onEditTargets={() => setEditingTargets(true)} />}
       {tab === 'lab' && <LabTab data={labData} loading={loading || !labData} links={links} />}
       {tab === 'devices' && <DevicesTab data={devicesData} loading={loading || !devicesData} links={links} />}
 
@@ -345,7 +350,7 @@ function SectionHeading({ children, hint, open, onToggle }: { children: ReactNod
 }
 
 /** Period tiles for one Finance tab. Invoiced and Unpaid go by invoice date, Paid by payment date, Overdue is right now. */
-function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = true, open = true, onToggle }: { finance: FinancePayload | null; loading: boolean; title: string; tab: 'aligners' | 'dental' | 'devices'; links: LinkContext; categoryScope?: boolean; open?: boolean; onToggle?: () => void }) {
+function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = true, open = true, onToggle }: { finance: FinancePayload | null; loading: boolean; title: string; tab: Exclude<FinanceTab, 'overview'>; links: LinkContext; categoryScope?: boolean; open?: boolean; onToggle?: () => void }) {
   if (!finance && !loading) return null
   const period = links.period
   const scope = { ...links.scope, category: categoryScope ? links.scope.category : '', tab }
@@ -370,7 +375,8 @@ function FinanceSnapshot({ finance, loading, title, tab, links, categoryScope = 
 
 // ---------- Clear Aligners ----------
 
-function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayload | null; loading: boolean; links: LinkContext; onEditTargets: () => void }) {
+function AlignerTab({ tab, data, loading, links, onEditTargets }: { tab: keyof typeof CASE_TABS; data: AlignerPayload | null; loading: boolean; links: LinkContext; onEditTargets: () => void }) {
+  const { list, payments, cases } = CASE_TABS[tab]
   const [showRegistered, setShowRegistered] = useState(false)
   // The first row starts open; the others open and close from their headings.
   const [openRows, setOpenRows] = useState({ overview: true, payments: false, cases: false })
@@ -383,6 +389,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
   const targets = aligners?.targets
   // Decided from the viewer while loading, so the tile rows keep their shape.
   const showTargets = data ? Boolean(data.canSeeFinance) : links.viewer !== 'designer'
+  const showSalesTargets = showTargets && tab === 'aligners'
   const period = links.period
   const scope = links.scope
   const created = period ? { createdFrom: period.start, createdTo: period.end } : {}
@@ -403,28 +410,28 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
         <SectionHeading hint={period?.label} open={openRows.overview} onToggle={() => toggleRow('overview')}>Funnel</SectionHeading>
         {openRows.overview && <div className={`grid grid-cols-2 gap-3 ${showRegister && showTargets ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
           {showRegister && <KpiCard label="Register" value={data?.registered?.length ?? 0} hint="New doctor accounts" icon={UserPlus} onClick={() => setShowRegistered(true)} loading={loading} />}
-          <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(ALIGNER_LIST, submittedCohort)} loading={loading} />
-          <KpiCard label="Approve" value={totals?.submittedApproved ?? 0} hint={totals ? share(totals.submittedApproved, totals.submitted) : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...submittedCohort, approved: true })} loading={loading} />
-          {showTargets && <KpiCard label="Pay" value={totals?.submittedPaid ?? 0} hint={totals ? share(totals.submittedPaid, totals.submitted) : undefined} icon={HandCoins} href={caseListHref(ALIGNER_LIST, { ...submittedCohort, paid: true })} loading={loading} />}
+          <KpiCard label="Submit" value={totals?.submitted ?? 0} hint={totals ? <Delta current={totals.submitted} previous={totals.submittedPrevious} period={period} noun="orders" /> : undefined} icon={Send} href={caseListHref(list, submittedCohort)} loading={loading} />
+          <KpiCard label="Approve" value={totals?.submittedApproved ?? 0} hint={totals ? share(totals.submittedApproved, totals.submitted) : undefined} icon={BadgeCheck} href={caseListHref(list, { ...submittedCohort, approved: true })} loading={loading} />
+          {showTargets && <KpiCard label="Pay" value={totals?.submittedPaid ?? 0} hint={totals ? share(totals.submittedPaid, totals.submitted) : undefined} icon={HandCoins} href={caseListHref(list, { ...submittedCohort, paid: true })} loading={loading} />}
         </div>}
       </section>
 
-      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title="Aligner payments" tab="aligners" links={links} open={openRows.payments} onToggle={() => toggleRow('payments')} />}
+      {data?.canSeeFinance !== false && <FinanceSnapshot finance={data?.finance ?? null} loading={loading} title={payments} tab={tab} links={links} open={openRows.payments} onToggle={() => toggleRow('payments')} />}
 
       <section className="space-y-2.5">
-        <SectionHeading open={openRows.cases} onToggle={() => toggleRow('cases')}>Clear Aligner Cases</SectionHeading>
+        <SectionHeading open={openRows.cases} onToggle={() => toggleRow('cases')}>{cases}</SectionHeading>
         {openRows.cases && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.inDesign ?? 0} in design · ${totals?.all ?? 0} total`} icon={Layers} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, open: true })} loading={loading} />
-          <KpiCard label={`New ${periodWord(period)}`} value={totals?.newThisMonth ?? 0} hint={totals ? <Delta current={totals.newThisMonth} previous={totals.newLastMonth} period={period} /> : undefined} icon={Sparkles} href={caseListHref(ALIGNER_LIST, { ...scope, ...created })} loading={loading} />
-          <KpiCard label={`Approved ${periodWord(period)}`} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...approved })} loading={loading} />
-          <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint="Waiting on doctors" icon={ClipboardCheck} href={caseListHref(ALIGNER_LIST, { ...scope, ...existing, progress: 'Awaiting Approval' })} loading={loading} />
-          {showTargets
+          <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.inDesign ?? 0} in design · ${totals?.all ?? 0} total`} icon={Layers} href={caseListHref(list, { ...scope, ...existing, open: true })} loading={loading} />
+          <KpiCard label={`New ${periodWord(period)}`} value={totals?.newThisMonth ?? 0} hint={totals ? <Delta current={totals.newThisMonth} previous={totals.newLastMonth} period={period} /> : undefined} icon={Sparkles} href={caseListHref(list, { ...scope, ...created })} loading={loading} />
+          <KpiCard label={`Approved ${periodWord(period)}`} value={totals?.approvedThisMonth ?? 0} hint={totals ? <Delta current={totals.approvedThisMonth} previous={totals.approvedLastMonth} period={period} noun="approvals" /> : undefined} icon={BadgeCheck} href={caseListHref(list, { ...scope, ...approved })} loading={loading} />
+          <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint="Waiting on doctors" icon={ClipboardCheck} href={caseListHref(list, { ...scope, ...existing, progress: 'Awaiting Approval' })} loading={loading} />
+          {showSalesTargets
             ? <KpiCard label={weekly ? 'Weekly target' : ytd ? 'YTD target' : ranged ? 'Range target' : 'Monthly target'} value={targets?.totalTarget ? <>{targets.actual}<span className="text-base text-text-muted">/{targets.totalTarget}</span></> : targets?.actual ?? 0} hint={targets?.totalTarget ? `${targets.percent}% of target reached${weekly || ranged ? ' · pro-rated' : ytd ? ' · monthly targets added up' : ''}` : 'No targets set yet'} icon={Target} href="#sales-targets" accent={Boolean(targets?.percent && targets.percent >= 100)} loading={loading} />
-            : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(ALIGNER_LIST, { ...scope, progress: 'Approved' })} loading={loading} />}
+            : <KpiCard label="Ready for production" value={aligners?.pipeline.Approved ?? 0} hint="Approved plans" icon={Factory} href={caseListHref(list, { ...scope, progress: 'Approved' })} loading={loading} />}
         </div>}
       </section>
 
-      <div className={`grid gap-5 ${showTargets ? 'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
+      <div className={`grid gap-5 ${showSalesTargets ? 'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
         <Panel title="Needs follow-up" subtitle={loading ? 'Loading…' : attention ? 'Oldest first in each group · right now' : 'Nothing is stuck'} icon={Inbox} action={<CountBadge value={attention} tone="primary" />}>
           {loading ? <ListSkeleton rows={5} /> : attention === 0 ? <EmptyState icon={CircleCheck} title="All on track" body="Cases stuck in design or approval will appear here." /> : (
             <div className={FOLLOW_UP_SCROLL}>
@@ -434,11 +441,11 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
                 return (
                   <AttentionGroup key={group.key} title={meta.title} count={group.count} tone={meta.tone}>
                     {group.items.map((item: AdminQueueItem) => (
-                      <RowLink key={item.id} href={`${ALIGNER_LIST}/${item.id}`} title={item.patientName}
+                      <RowLink key={item.id} href={`${list}/${item.id}`} title={item.patientName}
                         subtitle={<>{item.orderNo} · {item.doctorName ?? 'No doctor'} · {item.salesName ?? 'No sales'}</>}
                         trailing={<Age days={item.ageDays} warnAt={warnAt} />} />
                     ))}
-                    {group.count > group.items.length && <Link href={group.key === 'unassigned' ? caseListHref(ALIGNER_LIST, { ...scope, open: true }) : caseListHref(ALIGNER_LIST, { ...scope, progress: group.items[0]?.latestProgress })} className="block px-3 py-2.5 text-center text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">+{group.count - group.items.length} more</Link>}
+                    {group.count > group.items.length && <Link href={group.key === 'unassigned' ? caseListHref(list, { ...scope, open: true }) : caseListHref(list, { ...scope, progress: group.items[0]?.latestProgress })} className="block px-3 py-2.5 text-center text-xs font-semibold text-text-muted hover:bg-bg hover:text-text">+{group.count - group.items.length} more</Link>}
                   </AttentionGroup>
                 )
               })}
@@ -446,7 +453,7 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
           )}
         </Panel>
 
-        {showTargets && (
+        {showSalesTargets && (
           <div id="sales-targets" className="scroll-mt-4">
             <Panel title="Sales targets" subtitle={`Paid clear aligner cases vs target · ${period?.label ?? ''}`} icon={Target} action={data?.canManageTargets ? <button type="button" onClick={onEditTargets} className="inline-flex h-8 items-center gap-1.5 rounded-card border border-border px-2.5 text-xs font-semibold text-text hover:bg-bg"><MorphIcon icon={PencilLine} className="h-3.5 w-3.5" />Edit</button> : undefined}>
               {loading ? <ListSkeleton rows={4} /> : aligners!.salesLeaderboard.length === 0 ? <EmptyState icon={Target} title="No sales accounts" body="Sales in this country will appear here." /> : (
@@ -481,8 +488,8 @@ function AlignerTab({ data, loading, links, onEditTargets }: { data: AlignerPayl
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Case pipeline" subtitle={`${Object.values(aligners?.pipeline ?? {}).reduce((sum, value) => sum + value, 0)} cases by current stage · tap to open`} icon={Factory} action={<ViewAll href={caseListHref(ALIGNER_LIST, scope)} />}>
-          <StackedDistribution segments={pipelineSegments} total={Object.values(aligners?.pipeline ?? {}).reduce((sum, value) => sum + value, 0)} loading={loading} hrefFor={(key) => caseListHref(ALIGNER_LIST, { ...scope, progress: key })} />
+        <Panel title="Case pipeline" subtitle={`${Object.values(aligners?.pipeline ?? {}).reduce((sum, value) => sum + value, 0)} cases by current stage · tap to open`} icon={Factory} action={<ViewAll href={caseListHref(list, scope)} />}>
+          <StackedDistribution segments={pipelineSegments} total={Object.values(aligners?.pipeline ?? {}).reduce((sum, value) => sum + value, 0)} loading={loading} hrefFor={(key) => caseListHref(list, { ...scope, progress: key })} />
         </Panel>
         <CaseVolume volume={aligners?.volume} categories={aligners?.categories ?? []} loading={loading} showPaid={Boolean(data?.canSeeFinance)} />
       </div>

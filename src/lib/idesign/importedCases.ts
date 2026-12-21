@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
 import { idesignCases, idesignOrders } from '@/lib/db/schema'
+import { CLEAR_ALIGNER } from './orderTypes'
 import { recordFirstBatchDelivered } from './productionServer'
 
 /**
@@ -33,7 +34,7 @@ export async function syncImportedIDesignCases(orderIds: number[]) {
   await db.insert(idesignCases).values(alignerOrders.map((order) => ({
     importedOrderId: order.id,
     orderNo: importedCaseOrderNo(order.id),
-    orderType: 'clear_aligner',
+    orderType: CLEAR_ALIGNER,
     patientName: order.patientName,
     latestProgress: order.latestProgress,
     createdBy: order.createdBy,

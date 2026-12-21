@@ -7,6 +7,7 @@ import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
 import {
   adminUsers,
+  alignerProduction,
   doctorClinics,
   idesignCaseActivities,
   idesignCases,
@@ -17,21 +18,23 @@ import {
 } from '@/lib/db/schema'
 import { canApproveIDesignPlans, canAssignIDesignOrders, canChangeIDesignStatus, canDeleteIDesignOrders, canDownloadIDesignCaseFiles, canEditIDesignCaseInformation, canManageIDesignPlans, canManageIDesignSchedule, canPublishIDesignPlans, canResubmitIDesignCase, canViewIDesign, iDesignStatusOptions } from '@/lib/idesign/access'
 import { IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
-import { createIDesignCaseSchema, IDESIGN_RETURNED_PROGRESS, IDESIGN_SUBMITTED_PROGRESS, updateIDesignCaseInformationSchema } from '@/lib/idesign/cases'
+import { createCaseSchemaFor, IDESIGN_RETURNED_PROGRESS, IDESIGN_SUBMITTED_PROGRESS, updateIDesignCaseInformationSchema } from '@/lib/idesign/cases'
 import { queueDesignerAlignerNotification } from '@/lib/idesign/designerNotifications'
 import { queueCaseReturnedNotification } from '@/lib/idesign/notifications'
 import { calculateAutomaticTreatmentProgress, dateInTimezone } from '@/lib/idesign/schedule'
 import { adoptOrderSales, getDoctorSalesId } from '@/lib/relationships/server'
 import { getAccessibleIDesignCase, recordIDesignActivity, sessionActor } from '@/lib/idesign/workflow'
-import { recordFirstBatchDelivered } from '@/lib/idesign/productionServer'
+import { OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
+import { defaultPositionerWear } from '@/lib/idesign/positioner'
+import { productionToday, recordFirstBatchDelivered } from '@/lib/idesign/productionServer'
 
 const dateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)))
-const updateCaseSchema = z.union([
+const updateCaseSchema = (orderType: string) => z.union([
   z.object({ latestProgress: z.enum(IDESIGN_PROGRESS_OPTIONS) }),
   z.object({ updateTime: dateValue }),
   z.object({ action: z.literal('update_case_information'), data: updateIDesignCaseInformationSchema }),
   // Resubmitting needs a complete case, exactly like a new order.
-  z.object({ action: z.literal('resubmit_case'), data: createIDesignCaseSchema }),
+  z.object({ action: z.literal('resubmit_case'), data: createCaseSchemaFor(orderType) }),
   z.object({
     action: z.literal('assign_owners'),
     doctorAccountId: z.number().int().positive().nullable(),
@@ -51,11 +54,12 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   if (!caseRow) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
 
   const db = getDb()
-  const [plans, activities, courseRows, importedRows] = await Promise.all([
+  const [plans, activities, courseRows, importedRows, deliveryRows] = await Promise.all([
     db.select().from(idesignTreatmentPlans).where(eq(idesignTreatmentPlans.caseId, caseId)).orderBy(desc(idesignTreatmentPlans.versionNumber)),
     db.select().from(idesignCaseActivities).where(eq(idesignCaseActivities.caseId, caseId)).orderBy(desc(idesignCaseActivities.createdAt), desc(idesignCaseActivities.id)).limit(100),
     db.select().from(idesignTreatmentCourses).where(eq(idesignTreatmentCourses.caseId, caseId)).limit(1),
     caseRow.importedOrderId ? db.select().from(idesignOrders).where(eq(idesignOrders.id, caseRow.importedOrderId)).limit(1) : Promise.resolve([]),
+    caseRow.orderType === OCCLUSAL_POSITIONER ? db.select({ deliveredOn: alignerProduction.batchDeliveredOn }).from(alignerProduction).where(eq(alignerProduction.caseId, caseId)).limit(1) : Promise.resolve([]),
   ])
   const course = courseRows[0] ?? null
   const steps = course
@@ -119,6 +123,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         ? steps.map((step) => ({ ...step, status: automaticProgress.stageStatuses.get(step.stepNumber) ?? step.status }))
         : steps,
     } : null,
+    defaultWear: caseRow.orderType === OCCLUSAL_POSITIONER ? defaultPositionerWear(caseRow.latestProgress, deliveryRows[0]?.deliveredOn, productionToday()) : null,
     permissions: {
       canManagePlans: canPublishIDesignPlans(session!.user.role),
       canUpdateStatus: iDesignStatusOptions(session!.user.role, caseRow.latestProgress).length > 0,
@@ -179,7 +184,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: 'This case can no longer be edited. Refresh the page to see its current status.' }, { status: 403 })
   }
 
-  const parsed = updateCaseSchema.safeParse(await request.json().catch(() => null))
+  const parsed = updateCaseSchema(caseRow.orderType).safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Please check the case information and try again', details: parsed.error.flatten() }, { status: 400 })
 
   const isPortalAction = 'action' in parsed.data && (parsed.data.action === 'update_case_information' || parsed.data.action === 'resubmit_case')
@@ -301,7 +306,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     ...sessionActor(session!),
   })
   if (parsed.data.latestProgress === IDESIGN_RETURNED_PROGRESS && caseRow.latestProgress !== IDESIGN_RETURNED_PROGRESS) queueCaseReturnedNotification(caseRow, now)
-  // Delivered anchors the production tracker: batch 1-10 was delivered today.
+  // Delivered anchors the production tracker (batch 1-10 was delivered today) and a positioner's default three-month wear.
   if (parsed.data.latestProgress === 'Delivered' && caseRow.latestProgress !== 'Delivered') await recordFirstBatchDelivered([caseId], now)
   return NextResponse.json({ success: true })
 }

@@ -9,7 +9,7 @@ import type { FileSlotConfig } from '@/components/fileUpload/slotConfig'
 import { useFileDrop } from '@/components/fileUpload/useFileDrop'
 import { FilePreviewModal, type PreviewFile } from '@/components/orderDetails/FilePreviewModal'
 import { getFilePreviewKind } from '@/lib/filePreview'
-import type { IDesignFileSlot } from '@/lib/idesign/cases'
+import { IDESIGN_REQUIRED_FILE_SLOTS, type IDesignFileSlot } from '@/lib/idesign/cases'
 
 export interface IDesignUploadFile extends SlotFile {
   id: string
@@ -26,8 +26,8 @@ const GROUPS: Array<{ heading: string; note?: string; slots: Array<FileSlotConfi
     heading: 'Oral scans',
     note: 'STL or PLY files',
     slots: [
-      { id: 'upper-model', label: 'Upper Model', required: true, accept: '.stl,.ply,model/stl,model/ply,application/ply,application/octet-stream', icon: 'scan', illustrationSrc: '/idesign-upper-model.png', formatBadge: 'STL / PLY' },
-      { id: 'lower-model', label: 'Lower Model', required: true, accept: '.stl,.ply,model/stl,model/ply,application/ply,application/octet-stream', icon: 'scan', illustrationSrc: '/idesign-lower-model.png', formatBadge: 'STL / PLY' },
+      { id: 'upper-model', label: 'Upper Model', accept: '.stl,.ply,model/stl,model/ply,application/ply,application/octet-stream', icon: 'scan', illustrationSrc: '/idesign-upper-model.png', formatBadge: 'STL / PLY' },
+      { id: 'lower-model', label: 'Lower Model', accept: '.stl,.ply,model/stl,model/ply,application/ply,application/octet-stream', icon: 'scan', illustrationSrc: '/idesign-lower-model.png', formatBadge: 'STL / PLY' },
       { id: 'occlusion', label: 'Occlusion', accept: '.stl,.ply,model/stl,model/ply,application/ply,application/octet-stream', icon: 'scan', illustrationSrc: '/idesign-occlusion.png', formatBadge: 'STL / PLY' },
     ],
   },
@@ -42,9 +42,9 @@ const GROUPS: Array<{ heading: string; note?: string; slots: Array<FileSlotConfi
   {
     heading: 'Facial photos',
     slots: [
-      { id: 'frontal-view', label: 'Frontal View', required: true, accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-frontal-view.png' },
-      { id: 'frontal-smile', label: 'Frontal Smile', required: true, accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-frontal-smile.png' },
-      { id: 'profile-view', label: 'Profile View', required: true, accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-profile-view.png' },
+      { id: 'frontal-view', label: 'Frontal View', accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-frontal-view.png' },
+      { id: 'frontal-smile', label: 'Frontal Smile', accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-frontal-smile.png' },
+      { id: 'profile-view', label: 'Profile View', accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp', icon: 'photo', illustrationSrc: '/idesign-profile-view.png' },
     ],
   },
   {
@@ -61,7 +61,7 @@ const GROUPS: Array<{ heading: string; note?: string; slots: Array<FileSlotConfi
   },
 ]
 
-export function IDesignCaseUploads({ uploadId, value, onChange, errors = {}, enforceRequired = true, readOnly = false, downloadUrl }: { uploadId: string; value: IDesignUploadState; onChange: Dispatch<SetStateAction<IDesignUploadState>>; errors?: Partial<Record<string, string>>; enforceRequired?: boolean; readOnly?: boolean; downloadUrl?: string }) {
+export function IDesignCaseUploads({ uploadId, value, onChange, errors = {}, enforceRequired = true, requiredSlots = IDESIGN_REQUIRED_FILE_SLOTS, readOnly = false, downloadUrl }: { requiredSlots?: readonly IDesignFileSlot[]; uploadId: string; value: IDesignUploadState; onChange: Dispatch<SetStateAction<IDesignUploadState>>; errors?: Partial<Record<string, string>>; enforceRequired?: boolean; readOnly?: boolean; downloadUrl?: string }) {
   const [preview, setPreview] = useState<PreviewFile | null>(null)
   const cbctInput = useRef<HTMLInputElement>(null)
   const filesRef = useRef(value)
@@ -122,12 +122,12 @@ export function IDesignCaseUploads({ uploadId, value, onChange, errors = {}, enf
   return <div className="space-y-6">
     {downloadUrl && hasFiles && <div className="flex justify-end"><a href={downloadUrl} className="inline-flex h-9 items-center gap-2 rounded-card border border-border bg-surface px-3 text-xs font-semibold text-text hover:border-neutral-400 hover:bg-bg"><MorphIcon icon={Download} hoverIcon={FileArchive} className="h-4 w-4" />Download All Files</a></div>}
     {GROUPS.map((group) => <section key={group.heading}>
-      <div className="mb-3 flex items-baseline gap-2"><h3 className="text-sm font-semibold text-text">{group.heading}{enforceRequired && group.slots.some((slot) => slot.required) && <span className="text-red-500"> *</span>}</h3>{group.note && <span className="text-xs text-text-muted">{group.note}</span>}</div>
+      <div className="mb-3 flex items-baseline gap-2"><h3 className="text-sm font-semibold text-text">{group.heading}{enforceRequired && group.slots.some((slot) => requiredSlots.includes(slot.id)) && <span className="text-red-500"> *</span>}</h3>{group.note && !group.slots.some((slot) => requiredSlots.includes(slot.id)) && <span className="text-xs text-text-muted">{group.note}</span>}</div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {group.slots.map((slot) => {
           const item = value[slot.id]?.[0]
           return <div key={slot.id} className="space-y-1.5">
-            <UploadSlotCard slot={{ ...slot, required: enforceRequired && slot.required }} slotFile={item} hasError={Boolean(errors[slot.id])} readOnly={readOnly} onSelect={(file) => uploadFile(slot.id, file, item?.id)} onRemove={() => item && remove(slot.id, item.id)} onRetry={() => item && uploadFile(slot.id, item.file, item.id)} onPreview={item?.status === 'success' && getFilePreviewKind(item.blobUrl || item.file.name) ? () => openPreview(item) : undefined} />
+            <UploadSlotCard slot={{ ...slot, required: enforceRequired && requiredSlots.includes(slot.id) }} slotFile={item} hasError={Boolean(errors[slot.id])} readOnly={readOnly} onSelect={(file) => uploadFile(slot.id, file, item?.id)} onRemove={() => item && remove(slot.id, item.id)} onRetry={() => item && uploadFile(slot.id, item.file, item.id)} onPreview={item?.status === 'success' && getFilePreviewKind(item.blobUrl || item.file.name) ? () => openPreview(item) : undefined} />
             {errors[slot.id] && <p role="alert" className="text-xs text-red-600">{errors[slot.id]}</p>}
           </div>
         })}

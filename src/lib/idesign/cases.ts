@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLEAR_ALIGNER, OCCLUSAL_POSITIONER, orderTypeInfo, parseOrderType, type IDesignOrderType } from './orderTypes'
 
 export const IDESIGN_GENDERS = ['Male', 'Female', 'Other'] as const
 /** Doctors and their clinic staff may edit and resubmit a case only in this status. */
@@ -43,6 +44,14 @@ export const IDESIGN_REQUIRED_FILE_SLOTS = [
   'frontal-smile',
   'profile-view',
 ] as const
+
+/** The X-ray group: optional for clear aligners, required for occlusal positioners. */
+export const XRAY_FILE_SLOTS = ['panoramic-xray', 'lateral-ceph'] as const
+
+/** Files a case of this category cannot be submitted (or resubmitted) without. */
+export function requiredFileSlots(orderType: unknown): readonly IDesignFileSlot[] {
+  return parseOrderType(orderType) === OCCLUSAL_POSITIONER ? [...IDESIGN_REQUIRED_FILE_SLOTS, ...XRAY_FILE_SLOTS] : IDESIGN_REQUIRED_FILE_SLOTS
+}
 
 export const IDESIGN_FILE_SLOTS = [
   ...IDESIGN_REQUIRED_FILE_SLOTS,
@@ -161,16 +170,24 @@ const clinicalCaseFields = {
   remarks: z.string().trim().max(500).optional().nullable().transform((value) => value || null),
 }
 
-export const createIDesignCaseSchema = z.object({
+const buildCreateCaseSchema = (orderType: IDesignOrderType) => z.object({
   patientName: z.string().trim().min(1, 'Name is required').max(200),
   gender: z.enum(IDESIGN_GENDERS),
   dateOfBirth: dateSchema,
   ...clinicalCaseFields,
 }).superRefine((value, context) => {
-  for (const slot of IDESIGN_REQUIRED_FILE_SLOTS) {
+  for (const slot of requiredFileSlots(orderType)) {
     if (!value.fileUrls[slot]?.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['fileUrls', slot], message: 'Required file is missing' })
   }
 })
+
+export const createIDesignCaseSchema = buildCreateCaseSchema(CLEAR_ALIGNER)
+const createPositionerCaseSchema = buildCreateCaseSchema(OCCLUSAL_POSITIONER)
+
+/** Validates a complete case (new order or resubmission) with its category's required files. */
+export function createCaseSchemaFor(orderType: unknown) {
+  return parseOrderType(orderType) === OCCLUSAL_POSITIONER ? createPositionerCaseSchema : createIDesignCaseSchema
+}
 
 export const updateIDesignCaseInformationSchema = z.object({
   patientName: z.string().trim().min(1, 'Name is required').max(200),
@@ -181,7 +198,7 @@ export const updateIDesignCaseInformationSchema = z.object({
 
 export type CreateIDesignCaseInput = z.infer<typeof createIDesignCaseSchema>
 
-export function createIDesignCaseOrderNo(now = new Date()) {
+export function createIDesignCaseOrderNo(now = new Date(), orderType: unknown = CLEAR_ALIGNER) {
   const date = now.toISOString().slice(0, 10).replaceAll('-', '')
-  return `IDA-${date}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
+  return `${orderTypeInfo(orderType).orderNoPrefix}-${date}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
 }

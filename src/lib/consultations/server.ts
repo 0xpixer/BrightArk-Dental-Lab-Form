@@ -448,7 +448,7 @@ export async function listDoctorCredits(doctorIds?: number[]) {
     .map((row) => ({ ...row, id: Number(row.id), balance: Number(row.balance), bookings: Number(row.bookings), pendingOrders: Number(row.pendingOrders), tier: row.member ? 'member' as const : 'regular' as const }))
 }
 
-/** The doctor's own clear aligner cases, to link a consultation to. */
+/** The doctor's own clear aligner and occlusal positioner cases, to link a consultation to. */
 export async function doctorCases(doctorId: number) {
   return getDb().select({ id: idesignCases.id, orderNo: idesignCases.orderNo, patientName: idesignCases.patientName })
     .from(idesignCases).where(eq(idesignCases.doctorAccountId, doctorId)).orderBy(desc(idesignCases.createdAt)).limit(200)

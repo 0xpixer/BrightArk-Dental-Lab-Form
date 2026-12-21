@@ -1,5 +1,6 @@
 import { IDESIGN_CLOSED_PROGRESS as CLOSED_PROGRESS_LIST, IDESIGN_PROGRESS_OPTIONS } from '@/lib/idesign/orders'
 import { calculateAutomaticTreatmentProgress } from '@/lib/idesign/schedule'
+import { wearDays } from '@/lib/idesign/positioner'
 import { displayFinanceTotal, isFinanceOverdue } from '@/lib/finance/calc'
 import { isTerminalOrderStatus } from '@/lib/orderStatus'
 
@@ -50,6 +51,8 @@ export interface PartnerWearItem extends PartnerCaseItem {
   nextChange: string | null
   finishDate: string | null
   daysToNextChange: number | null
+  /** Share of the whole wear period already done, in days (0 to 100). */
+  wearPercent: number
   dueSoon: boolean
 }
 
@@ -103,6 +106,8 @@ export function buildAlignerOverview(cases: PartnerAlignerCaseInput[], courses: 
     const daysToNextChange = progress.nextSuggestedChange ? daysBetween(course.today, progress.nextSuggestedChange) : null
     const daysToFinish = finishDate ? daysBetween(course.today, finishDate) : null
     const dueSoon = (daysToNextChange !== null && daysToNextChange <= WEAR_REMINDER_DAYS) || (daysToFinish !== null && daysToFinish <= WEAR_REMINDER_DAYS)
+    const days = finishDate ? wearDays(course.stages.reduce((first, stage) => stage.suggestedStartDate < first ? stage.suggestedStartDate : first, finishDate), finishDate, course.today) : null
+    const wearPercent = days ? Math.round(days.day / days.totalDays * 100) : 0
     wearing.push({
       ...toItem(row),
       currentStage: progress.currentStage,
@@ -110,6 +115,7 @@ export function buildAlignerOverview(cases: PartnerAlignerCaseInput[], courses: 
       nextChange: progress.nextSuggestedChange,
       finishDate,
       daysToNextChange,
+      wearPercent,
       dueSoon,
     })
   }

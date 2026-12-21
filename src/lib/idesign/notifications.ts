@@ -3,12 +3,13 @@ import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { DESIGNER_ROLES } from '@/lib/admin/roles'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, idesignCases, idesignNotifications } from '@/lib/db/schema'
+import { caseListPath, orderTypeInfo } from '@/lib/idesign/orderTypes'
 import { appLink, sendTransactionalEmail } from '@/lib/email'
 
 // Clear aligner notifications never go to Lab Admins: they handle Dental Lab orders only.
 export type IDesignNotificationAudience = 'clinical' | 'clinical_and_sales' | 'designers' | 'superadmin' | 'designers_and_superadmin'
 
-type CaseOwner = Pick<typeof idesignCases.$inferSelect, 'id' | 'orderNo' | 'patientName' | 'doctorAccountId' | 'salesAccountId'>
+type CaseOwner = Pick<typeof idesignCases.$inferSelect, 'id' | 'orderNo' | 'patientName' | 'doctorAccountId' | 'salesAccountId' | 'orderType'>
 
 export async function notifyIDesignCase(caseRow: CaseOwner, event: {
   type: string
@@ -34,7 +35,7 @@ export async function notifyIDesignCase(caseRow: CaseOwner, event: {
     const notificationId = insertedByUser.get(recipient.id)
     const email = recipient.email || (recipient.username.includes('@') ? recipient.username : null)
     if (!notificationId || !email) return []
-    return [sendIDesignEmail(email, event.title, `${event.body}\n\nOrder: ${caseRow.orderNo}\nPatient: ${caseRow.patientName}`, caseRow.id, recipient.role)
+    return [sendIDesignEmail(email, event.title, `${event.body}\n\nOrder: ${caseRow.orderNo}\nPatient: ${caseRow.patientName}`, caseRow, recipient.role)
       .then(async (sent) => {
         if (sent) await getDb().update(idesignNotifications).set({ emailSentAt: new Date() }).where(eq(idesignNotifications.id, notificationId))
       })]
@@ -48,7 +49,7 @@ export function queueCaseReturnedNotification(caseRow: CaseOwner, occurredAt: Da
   waitUntil(notifyIDesignCase(caseRow, {
     type: 'case_returned',
     title: `More information needed — ${caseRow.orderNo}`,
-    body: `BrightArk needs more information for ${caseRow.patientName}'s clear aligner case. Open the case, update Case Information, then click Resubmit.`,
+    body: `BrightArk needs more information for ${caseRow.patientName}'s ${orderTypeInfo(caseRow.orderType).name} case. Open the case, update Case Information, then click Resubmit.`,
     dedupeKey: `case-returned-${caseRow.id}-${occurredAt.getTime()}`,
     audience: 'clinical',
   }).catch((error) => { console.error(`Case returned notification failed for order ${caseRow.orderNo}:`, error) }))
@@ -75,10 +76,8 @@ async function recipientAccounts(caseRow: CaseOwner, audience: IDesignNotificati
   }).from(adminUsers).where(and(eq(adminUsers.isActive, true), or(...conditions)!))
 }
 
-async function sendIDesignEmail(email: string, subject: string, message: string, caseId: number, role: string) {
-  const detailPath = role === 'doctor' || role === 'clinic_staff'
-    ? `/portal/idesign/orders/${caseId}`
-    : `/admin/idesign/orders/${caseId}`
+async function sendIDesignEmail(email: string, subject: string, message: string, caseRow: CaseOwner, role: string) {
+  const detailPath = `${caseListPath(role === 'doctor' || role === 'clinic_staff' ? 'portal' : 'admin', caseRow.orderType)}/${caseRow.id}`
   const link = appLink(detailPath)
   return sendTransactionalEmail({ to: email, subject, text: `${message}${link ? `\n\nOpen case: ${link}` : ''}` })
 }

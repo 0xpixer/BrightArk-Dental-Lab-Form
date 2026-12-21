@@ -4,7 +4,7 @@ import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, idesignCases, idesignOrders } from '@/lib/db/schema'
 import { isPortalRole, isSalesRole } from '@/lib/admin/roles'
-import { buildFinanceMonthSummary } from '@/lib/finance/calc'
+import { buildFinanceMonthSummary, FINANCE_CATEGORY_TABS } from '@/lib/finance/calc'
 import { canManageFinance, canViewFinance, financeRowSchema, financeRowValues, financeTabCategories, FINANCE_PAYMENT_STATUSES, isAllowedInvoiceUrl, parseFinanceTab } from '@/lib/finance/finance'
 import {
   financeBaseQuery,
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   if (scope) conditions.push(scope)
   // Devices & Service also takes any category outside the known list, so no row falls between tabs.
   // Overview has no category condition: it is every tab's rows together.
-  if (tab === 'devices') conditions.push(notInArray(idesignOrders.category, [...financeTabCategories('aligners'), ...financeTabCategories('dental')]))
+  if (tab === 'devices') conditions.push(notInArray(idesignOrders.category, FINANCE_CATEGORY_TABS.filter((value) => value !== 'devices').flatMap(financeTabCategories)))
   else if (tab !== 'overview') conditions.push(inArray(idesignOrders.category, tabCategories))
   // Month cards cover the whole tab in the viewer's scope; the search and filters below don't change them.
   const month = today.slice(0, 7)

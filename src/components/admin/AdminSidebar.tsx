@@ -10,7 +10,7 @@ import { canViewCrm } from '@/lib/crm/crm'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { AcademyNav } from '@/components/academy/AcademyNav'
-import { ClearAlignerActiveIcon, ClearAlignerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
+import { ClearAlignerActiveIcon, ClearAlignerIcon, OcclusalPositionerActiveIcon, OcclusalPositionerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
@@ -27,6 +27,10 @@ const MODULES: NavModule[] = [
     { href: '/admin/idesign/orders', label: 'My Orders', icon: List, hoverIcon: ListChecks },
     { href: '/admin/idesign/orders/new', label: 'New Orders', icon: Plus, hoverIcon: CirclePlus, roles: ['superadmin', 'admin', 'sales', 'sales_director'] },
     { href: '/admin/idesign/production', label: 'Production Progress', icon: Factory, hoverIcon: CalendarClock, roles: ['superadmin', 'sales', 'sales_director'] },
+  ] },
+  { id: 'positioner', label: 'Occlusal Positioner', icon: OcclusalPositionerIcon, hoverIcon: OcclusalPositionerActiveIcon, roles: ['superadmin', 'admin', 'sales', 'sales_director', 'treatment_designer'], items: [
+    { href: '/admin/occlusal-positioner/orders', label: 'My Orders', icon: List, hoverIcon: ListChecks },
+    { href: '/admin/occlusal-positioner/orders/new', label: 'New Orders', icon: Plus, hoverIcon: CirclePlus, roles: ['superadmin', 'admin', 'sales', 'sales_director'] },
   ] },
   { id: 'dental', label: 'Dental Lab Orders', icon: ToothIcon, hoverIcon: ToothPolishedIcon, roles: ['admin', 'superadmin', 'sales', 'sales_director'], items: [
     { href: '/admin/submissions', label: 'Submissions', icon: List, hoverIcon: ListChecks },
@@ -104,7 +108,7 @@ export function AdminSidebar({ username, displayName: name, role, isConsultant =
 }
 
 function isActive(pathname: string, href: string) {
-  if (href.endsWith('/idesign/orders')) return pathname === href
+  if (href.endsWith('/idesign/orders') || href.endsWith('/occlusal-positioner/orders')) return pathname === href
   return pathname.startsWith(href)
 }
 

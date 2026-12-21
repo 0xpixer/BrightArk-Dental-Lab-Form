@@ -36,10 +36,11 @@ import { ORDER_STATUS_CHART_COLORS, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, O
 import type { CurrencyAmount, PartnerCaseItem, PartnerLabItem, PartnerWearItem, TrendPoint } from '@/lib/overview/partner'
 import HScroll from '@/components/ui/HScroll'
 
-type Tab = 'aligners' | 'lab'
+type Tab = 'aligners' | 'positioner' | 'lab'
 
 export interface PartnerOverviewPaths {
   alignerOrders: string
+  positionerOrders: string
   labOrders: string
   finance: string
   newAligner: string | null
@@ -49,6 +50,7 @@ export interface PartnerOverviewPaths {
 interface DoctorSummary { id: number; name: string; activeAligners: number; awaitingApproval: number; activeLabOrders: number }
 
 interface BasePayload {
+  tab: Tab
   role: 'portal' | 'sales'
   doctorName: string | null
   doctors: Array<{ id: number; name: string }>
@@ -131,13 +133,13 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
   // Remember the tab in the URL so a refresh or a shared link opens the same view.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('tab')
-    if (requested === 'lab') setTab('lab')
+    if (requested === 'lab' || requested === 'positioner') setTab(requested)
   }, [])
 
   const selectTab = (next: Tab) => {
     setTab(next)
     const url = new URL(window.location.href)
-    if (next === 'lab') url.searchParams.set('tab', 'lab')
+    if (next !== 'aligners') url.searchParams.set('tab', next)
     else url.searchParams.delete('tab')
     window.history.replaceState(null, '', url)
   }
@@ -162,7 +164,7 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
   useEffect(() => { void load() }, [load])
 
   const isSales = data?.role === 'sales'
-  const alignerData = data && 'aligners' in data ? data : null
+  const alignerData = data?.tab === tab && 'aligners' in data ? data : null
   const labData = data && 'lab' in data ? data : null
   const displayName = data?.role === 'portal' ? data.doctorName ?? userName : userName
 
@@ -183,9 +185,9 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
 
       {/* Tabs + doctor filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav className="grid grid-cols-2 rounded-card border border-border bg-surface p-1 sm:inline-grid sm:w-auto" aria-label="Overview section">
-          {([['aligners', 'Clear Aligners'], ['lab', 'Dental Lab']] as const).map(([value, label]) => (
-            <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`h-10 rounded px-5 text-sm font-semibold transition-colors sm:h-9 ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{label}</button>
+        <nav className="grid grid-cols-3 rounded-card border border-border bg-surface p-1 sm:inline-grid sm:w-auto" aria-label="Overview section">
+          {([['aligners', 'Clear Aligners'], ['positioner', 'Occlusal Positioner'], ['lab', 'Dental Lab']] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => selectTab(value)} aria-pressed={tab === value} className={`min-h-10 rounded px-2 text-[13px] font-semibold transition-colors sm:min-h-9 sm:px-5 sm:text-sm ${tab === value ? 'bg-text text-white shadow-sm' : 'text-text-muted hover:text-text'}`}>{label}</button>
           ))}
         </nav>
         {isSales && data && (
@@ -209,8 +211,8 @@ export function PartnerOverview({ paths, userName }: { paths: PartnerOverviewPat
 
       {data && <FinanceBanner finance={data.finance} href={paths.finance} />}
 
-      {tab === 'aligners'
-        ? <AlignerTab data={alignerData} loading={loading || !alignerData} paths={paths} reload={load} />
+      {tab !== 'lab'
+        ? <AlignerTab key={tab} positioner={tab === 'positioner'} data={alignerData} loading={loading || !alignerData} paths={paths} reload={load} />
         : <LabTab data={labData} loading={loading || !labData} paths={paths} />}
 
       {isSales && data && data.doctorSummaries.length > 0 && <DoctorTable doctors={data.doctorSummaries} onSelect={(id) => setDoctorId(String(id))} />}
@@ -383,7 +385,8 @@ export function ProgressPill({ progress }: { progress: string }) {
   return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${IDESIGN_PROGRESS_STYLES[progress] ?? 'border-border bg-bg text-text'}`}>{progress}</span>
 }
 
-function AlignerTab({ data, loading, paths, reload }: { data: AlignerPayload | null; loading: boolean; paths: PartnerOverviewPaths; reload: () => Promise<void> }) {
+function AlignerTab({ positioner, data, loading, paths, reload }: { positioner: boolean; data: AlignerPayload | null; loading: boolean; paths: PartnerOverviewPaths; reload: () => Promise<void> }) {
+  const ordersHref = positioner ? paths.positionerOrders : paths.alignerOrders
   const aligners = data?.aligners
   const totals = aligners?.totals
   const unpaid = data?.finance.unpaid ?? []
@@ -393,10 +396,10 @@ function AlignerTab({ data, loading, paths, reload }: { data: AlignerPayload | n
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint={totals?.awaitingApproval ? 'Plans ready for review' : 'Nothing waiting'} icon={ClipboardCheck} href={paths.alignerOrders} accent={Boolean(totals?.awaitingApproval)} loading={loading} />
-        <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.wearing ?? 0} currently wearing`} icon={Layers} href={paths.alignerOrders} loading={loading} />
-        <KpiCard label="New this month" value={totals?.newThisMonth ?? 0} hint={`${totals?.completed ?? 0} completed overall`} icon={Sparkles} href={paths.alignerOrders} loading={loading} />
-        <KpiCard label="Approved this month" value={totals?.approvedThisMonth ?? 0} hint={`${totals?.approvedLastMonth ?? 0} last month`} icon={BadgeCheck} href={paths.alignerOrders} loading={loading} />
+        <KpiCard label="To approve" value={totals?.awaitingApproval ?? 0} hint={totals?.awaitingApproval ? 'Plans ready for review' : 'Nothing waiting'} icon={ClipboardCheck} href={ordersHref} accent={Boolean(totals?.awaitingApproval)} loading={loading} />
+        <KpiCard label="Active cases" value={totals?.active ?? 0} hint={`${totals?.wearing ?? 0} currently wearing`} icon={Layers} href={ordersHref} loading={loading} />
+        <KpiCard label="New this month" value={totals?.newThisMonth ?? 0} hint={`${totals?.completed ?? 0} completed overall`} icon={Sparkles} href={ordersHref} loading={loading} />
+        <KpiCard label="Approved this month" value={totals?.approvedThisMonth ?? 0} hint={`${totals?.approvedLastMonth ?? 0} last month`} icon={BadgeCheck} href={ordersHref} loading={loading} />
         <KpiCard label="Unpaid" value={data?.finance.unpaidCount ?? 0} hint={unpaid.length ? unpaid.map(formatMoney).join(' · ') : 'All settled'} icon={Wallet} href={financeHref(paths.finance, data?.finance.tab)} loading={loading} />
       </div>
 
@@ -406,34 +409,34 @@ function AlignerTab({ data, loading, paths, reload }: { data: AlignerPayload | n
             <div className="space-y-5">
               {aligners!.awaitingApproval.length > 0 && (
                 <AttentionGroup title="Plans awaiting approval" count={totals!.awaitingApproval} tone="primary">
-                  {aligners!.awaitingApproval.map((item) => <ApprovalRow key={item.id} item={item} detailHref={`${paths.alignerOrders}/${item.id}`} showDoctor={data!.role === 'sales'} onApproved={reload} />)}
+                  {aligners!.awaitingApproval.map((item) => <ApprovalRow key={item.id} item={item} detailHref={`${ordersHref}/${item.id}`} showDoctor={data!.role === 'sales'} onApproved={reload} />)}
                 </AttentionGroup>
               )}
               {aligners!.needsSchedule.length > 0 && (
                 <AttentionGroup title="Wear schedule not set" count={aligners!.needsScheduleCount}>
-                  {aligners!.needsSchedule.map((item) => <RowLink key={item.id} href={`${paths.alignerOrders}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo}{data!.role === 'sales' && item.doctorName ? ` · ${item.doctorName}` : ''}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">Set schedule</span>} />)}
+                  {aligners!.needsSchedule.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo}{data!.role === 'sales' && item.doctorName ? ` · ${item.doctorName}` : ''}</>} trailing={<span className="hidden text-xs font-semibold text-primary sm:inline">Set schedule</span>} />)}
                 </AttentionGroup>
               )}
               {aligners!.enteringInfo.length > 0 && (
                 <AttentionGroup title="Case information incomplete" count={aligners!.enteringInfoCount}>
-                  {aligners!.enteringInfo.map((item) => <RowLink key={item.id} href={`${paths.alignerOrders}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo} · updated {relativeDate(item.updatedAt).toLowerCase()}</>} trailing={<span className="hidden sm:inline-flex"><ProgressPill progress={item.latestProgress} /></span>} />)}
+                  {aligners!.enteringInfo.map((item) => <RowLink key={item.id} href={`${ordersHref}/${item.id}`} title={item.patientName} subtitle={<>{item.orderNo} · updated {relativeDate(item.updatedAt).toLowerCase()}</>} trailing={<span className="hidden sm:inline-flex"><ProgressPill progress={item.latestProgress} /></span>} />)}
                 </AttentionGroup>
               )}
             </div>
           )}
         </Panel>
 
-        <Panel title="Wear progress" subtitle={`Patients changing aligners within 7 days are flagged`} icon={CalendarClock} action={<CountBadge value={aligners?.wearDueSoonCount ?? 0} tone="alert" />}>
-          {loading ? <ListSkeleton rows={4} /> : aligners!.wearing.length === 0 ? <EmptyState icon={Clock3} title="No active wear schedules" body="Set a schedule after a case is delivered to track progress." /> : (
+        <Panel title="Wear progress" subtitle={positioner ? 'Patients finishing or changing sets within 7 days are flagged' : 'Patients changing aligners within 7 days are flagged'} icon={CalendarClock} action={<CountBadge value={aligners?.wearDueSoonCount ?? 0} tone="alert" />}>
+          {loading ? <ListSkeleton rows={4} /> : aligners!.wearing.length === 0 ? <EmptyState icon={Clock3} title={positioner ? 'No positioners being worn' : 'No active wear schedules'} body={positioner ? 'Each positioner is tracked for 3 months from delivery.' : 'Set a schedule after a case is delivered to track progress.'} /> : (
             <ul className="space-y-1">
-              {aligners!.wearing.map((item) => <WearRow key={item.id} item={item} href={`${paths.alignerOrders}/${item.id}`} />)}
+              {aligners!.wearing.map((item) => <WearRow key={item.id} positioner={positioner} item={item} href={`${ordersHref}/${item.id}`} />)}
             </ul>
           )}
         </Panel>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Case pipeline" subtitle={`${totals?.all ?? 0} cases by current stage`} icon={Factory} action={<ViewAll href={paths.alignerOrders} />}>
+        <Panel title="Case pipeline" subtitle={`${totals?.all ?? 0} cases by current stage`} icon={Factory} action={<ViewAll href={ordersHref} />}>
           <StackedDistribution segments={pipelineSegments} total={totals?.all ?? 0} loading={loading} />
         </Panel>
         <Panel title="Case volume" subtitle="New cases per month · last 6 months" icon={ChartColumn}>
@@ -446,7 +449,7 @@ function AlignerTab({ data, loading, paths, reload }: { data: AlignerPayload | n
           <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-border">
             {data!.activity.map((item) => (
               <li key={item.id}>
-                <Link href={`${paths.alignerOrders}/${item.caseId}`} className="relative grid grid-cols-[32px_1fr] gap-3 rounded-card py-2 pr-2 transition-colors hover:bg-bg">
+                <Link href={`${ordersHref}/${item.caseId}`} className="relative grid grid-cols-[32px_1fr] gap-3 rounded-card py-2 pr-2 transition-colors hover:bg-bg">
                   <span className={`relative z-[1] mt-0.5 grid h-8 w-8 place-items-center rounded-full border-2 border-surface ${item.eventType === 'plan_approved' ? 'bg-green-500 text-white' : item.eventType.includes('plan') ? 'bg-primary text-white' : 'bg-bg text-text'}`}><MorphIcon icon={item.eventType === 'plan_approved' ? CircleCheck : item.eventType.includes('plan') ? ClipboardCheck : Activity} className="h-3.5 w-3.5" /></span>
                   <div className="min-w-0">
                     <p className="text-sm text-text"><span className="font-semibold">{item.patientName}</span><span className="text-text-muted"> · {item.detail}</span></p>
@@ -493,15 +496,15 @@ function ApprovalRow({ item, detailHref, showDoctor, onApproved }: { item: Partn
   )
 }
 
-function WearRow({ item, href }: { item: PartnerWearItem; href: string }) {
-  const percent = Math.min(100, Math.round(item.currentStage / Math.max(1, item.totalSteps) * 100))
-  const label = item.daysToNextChange === null ? `Final stage · ends ${shortDate(item.finishDate)}` : item.daysToNextChange <= 0 ? 'Change aligners today' : `Next change in ${item.daysToNextChange} ${item.daysToNextChange === 1 ? 'day' : 'days'}`
+function WearRow({ positioner, item, href }: { positioner: boolean; item: PartnerWearItem; href: string }) {
+  const percent = positioner ? item.wearPercent : Math.min(100, Math.round(item.currentStage / Math.max(1, item.totalSteps) * 100))
+  const label = item.daysToNextChange === null ? `Final ${positioner ? 'set' : 'stage'} · ends ${shortDate(item.finishDate)}` : item.daysToNextChange <= 0 ? `Change ${positioner ? 'positioner' : 'aligners'} today` : `Next change in ${item.daysToNextChange} ${item.daysToNextChange === 1 ? 'day' : 'days'}`
   return (
     <li>
       <Link href={href} className="block rounded-card px-3 py-3 transition-colors hover:bg-bg">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm font-semibold text-text">{item.patientName}</p>
-          <span className="shrink-0 text-xs font-semibold tabular-nums text-text">Stage {item.currentStage}<span className="text-text-muted">/{item.totalSteps}</span></span>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-text">{positioner ? 'Set' : 'Stage'} {item.currentStage}<span className="text-text-muted">/{item.totalSteps}</span></span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-bg"><div className={`h-full rounded-full ${item.dueSoon ? 'bg-primary' : 'bg-text'}`} style={{ width: `${percent}%` }} /></div>
         <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">

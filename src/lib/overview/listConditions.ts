@@ -12,7 +12,7 @@ const caseCreatedOn = sql`coalesce((select io.source_created_on from idesign_ord
 const caseApprovedOn = sql`(select min((p.approved_at at time zone 'UTC')::date) from idesign_treatment_plans p where p.case_id = ${idesignCases.id} and p.status = 'approved')`
 /** The case's finance row (created with the case, or the imported spreadsheet row) is Paid. */
 export const casePaid = sql<boolean>`exists (select 1 from idesign_orders paid_io where (paid_io.case_id = ${idesignCases.id} or paid_io.id = ${idesignCases.importedOrderId}) and paid_io.payment_status = 'Paid')`
-const caseCategory = sql`coalesce((select io.category from idesign_orders io where io.id = ${idesignCases.importedOrderId}), 'iAlign')`
+const caseCategory = sql`coalesce((select io.category from idesign_orders io where io.id = ${idesignCases.importedOrderId}), case when ${idesignCases.orderType} = 'occlusal_positioner' then 'Occlusal Positioner' else 'iAlign' end)`
 /** Doctor's country, then the spreadsheet's, then the sales rep's. */
 const caseCountry = sql`coalesce(
   nullif((select u.country from admin_users u where u.id = ${idesignCases.doctorAccountId}), ''),

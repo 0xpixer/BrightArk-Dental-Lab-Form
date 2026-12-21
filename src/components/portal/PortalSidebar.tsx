@@ -8,7 +8,7 @@ import { CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, Boxes, 
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { AcademyNav } from '@/components/academy/AcademyNav'
-import { ClearAlignerActiveIcon, ClearAlignerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
+import { ClearAlignerActiveIcon, ClearAlignerIcon, OcclusalPositionerActiveIcon, OcclusalPositionerIcon, ToothIcon, ToothPolishedIcon } from '@/components/ui/dentalIcons'
 import { ClearAlignerGlyph } from '@/components/ui/ClearAlignerGlyph'
 import { SidebarBannerCarousel } from '@/components/sidebar/SidebarBannerCarousel'
 import { SidebarModule } from '@/components/sidebar/SidebarModule'
@@ -20,6 +20,10 @@ const MODULES: Array<{ id: string; label: string; icon: IconNode; hoverIcon: Ico
   { id: 'idesign', label: 'Clear Aligners', icon: ClearAlignerIcon, hoverIcon: ClearAlignerActiveIcon, items: [
     { href: '/portal/idesign/orders', label: 'My Orders', icon: List, hoverIcon: ListChecks },
     { href: '/portal/idesign/orders/new', label: 'New Orders', icon: Plus, hoverIcon: CirclePlus },
+  ] },
+  { id: 'positioner', label: 'Occlusal Positioner', icon: OcclusalPositionerIcon, hoverIcon: OcclusalPositionerActiveIcon, items: [
+    { href: '/portal/occlusal-positioner/orders', label: 'My Orders', icon: List, hoverIcon: ListChecks },
+    { href: '/portal/occlusal-positioner/orders/new', label: 'New Orders', icon: Plus, hoverIcon: CirclePlus },
   ] },
   { id: 'dental', label: 'Dental Lab Orders', icon: ToothIcon, hoverIcon: ToothPolishedIcon, items: [
     { href: '/portal/orders', label: 'Orders', icon: List, hoverIcon: ListChecks },
@@ -45,7 +49,7 @@ export function PortalSidebar({ userId, username, displayName: name, role, finan
     <div className="flex h-16 items-center justify-between border-b border-border px-3"><div className={`flex min-w-0 items-center ${showLabels ? 'md:gap-2' : ''}`}><Image src="/Logo-SVG.svg" alt="BrightArk" width={150} height={40} className={`h-10 w-auto ${showLabels ? '' : 'md:hidden'}`} /></div><MobileDrawerClose onClose={() => drawer.setOpen(false)} /><button type="button" onClick={toggleCollapsed} className={`hidden h-8 w-8 shrink-0 place-items-center rounded-card text-text-muted hover:bg-bg hover:text-text md:grid ${collapsed ? 'mx-auto' : ''}`} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed}><MorphIcon icon={collapsed ? PanelLeftOpen : PanelLeftClose} className="h-4 w-4" /></button></div>
     <nav className="flex-1 space-y-2 overflow-y-auto p-2">
       <NavLink tour="overview" href="/portal/overview" label="Overview" icon={LayoutDashboard} hoverIcon={LayoutGrid} active={pathname.startsWith('/portal/overview')} showLabels={showLabels} />
-      {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <div key={module.id} data-tour={module.id === 'idesign' ? 'aligners' : 'dental'}><SidebarModule id={module.id} label={module.label} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} /></div>; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink tour="finance" key="finance" href="/portal/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
+      {MODULES.flatMap((module) => { const open = openModule === module.id; const moduleNav = <div key={module.id} data-tour={module.id === 'idesign' ? 'aligners' : module.id === 'dental' ? 'dental' : undefined}><SidebarModule id={module.id} label={module.label} icon={module.id === 'idesign' ? <ClearAlignerGlyph className="h-[18px] w-[18px] shrink-0" /> : <MorphIcon icon={module.icon} hoverIcon={module.hoverIcon} className="h-[18px] w-[18px]" />} items={module.items} open={open} onToggle={() => setOpenModule(open ? null : module.id)} active={activeModule === module.id} collapsed={collapsed} isItemActive={(href) => isActive(pathname, href)} pathname={pathname} /></div>; return module.id === 'dental' && financeVisible ? [moduleNav, <NavLink tour="finance" key="finance" href="/portal/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/portal/finance')} showLabels={showLabels} />] : [moduleNav] })}
       <AcademyNav basePath="/portal/academy" pathname={pathname} collapsed={collapsed} />
       <NavLink tour="consultations" href="/portal/consultations" label="Book a Consultation" icon={CalendarDays} hoverIcon={CalendarCheck} active={pathname.startsWith('/portal/consultations')} showLabels={showLabels} />
       <NavLink href="/portal/faq" label="FAQ" icon={CircleHelp} hoverIcon={MessageCircleQuestion} active={pathname.startsWith('/portal/faq')} showLabels={showLabels} />
@@ -63,7 +67,7 @@ export function PortalSidebar({ userId, username, displayName: name, role, finan
 }
 
 function isActive(pathname: string, href: string) {
-  if (href.endsWith('/idesign/orders')) return pathname === href
+  if (href.endsWith('/idesign/orders') || href.endsWith('/occlusal-positioner/orders')) return pathname === href
   if (href === '/portal/orders') return pathname !== '/portal/orders/new' && pathname.startsWith(href)
   return pathname.startsWith(href)
 }

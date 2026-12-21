@@ -6,7 +6,8 @@ import { financeVisibleCondition } from '@/lib/finance/server'
 import { withInstallments } from '@/lib/finance/paymentsServer'
 import { adminUsers, appSettings, idesignCases, idesignOrders, idesignTreatmentPlans, orders, salesDoctorAssignments } from '@/lib/db/schema'
 import { isAdminRole, isDesignerRole, isSalesRole, SALES_ROLES } from '@/lib/admin/roles'
-import { financeTabForCategory } from '@/lib/finance/calc'
+import { ALIGNER_CATEGORY, financeTabForCategory, POSITIONER_CATEGORY } from '@/lib/finance/calc'
+import { CLEAR_ALIGNER, OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import { buildOverviewMetrics } from '@/lib/overviewMetrics'
 import { latestOrderMessageAt, unreadLatestOrderMessageCondition } from '@/lib/orderUnread'
@@ -25,7 +26,7 @@ import {
   type AdminLabOrderInput,
 } from '@/lib/overview/admin'
 
-type Tab = 'aligners' | 'lab' | 'devices'
+type Tab = 'aligners' | 'positioner' | 'lab' | 'devices'
 
 /**
  * Admin / superadmin / designer / sales overview. Data volumes are small (hundreds of rows), so rows are
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
   const userId = Number(session!.user.id)
   const { searchParams } = new URL(request.url)
   const requestedTab = searchParams.get('tab')
-  const tab: Tab = designer ? 'aligners' : requestedTab === 'lab' || requestedTab === 'devices' ? requestedTab : 'aligners'
+  const tab: Tab = requestedTab === 'positioner' ? 'positioner' : designer ? 'aligners' : requestedTab === 'lab' || requestedTab === 'devices' ? requestedTab : 'aligners'
   const country = searchParams.get('country')?.trim() || ''
   const salesId = Number(searchParams.get('salesId')) || null
   const doctorId = Number(searchParams.get('doctorId')) || null
@@ -127,7 +128,8 @@ export async function GET(request: Request) {
     && (!salesId || row.salesAccountId === salesId)
     && (!doctorId || row.doctorAccountId === doctorId))
 
-  if (tab === 'aligners') {
+  // Occlusal Positioner is the same case workflow, on its own cases and Finance rows.
+  if (tab === 'aligners' || tab === 'positioner') {
     const [caseRows, financeRows, targetRow, approvals] = await Promise.all([
       db.select({
         id: idesignCases.id,
@@ -145,7 +147,7 @@ export async function GET(request: Request) {
         sourceCountry: idesignOrders.country,
         category: idesignOrders.category,
         paid: casePaid,
-      }).from(idesignCases).leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId)),
+      }).from(idesignCases).leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId)).where(eq(idesignCases.orderType, tab === 'positioner' ? OCCLUSAL_POSITIONER : CLEAR_ALIGNER)),
       loadFinanceRows(),
       db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, SALES_TARGETS_KEY)).limit(1),
       db.select({ caseId: idesignTreatmentPlans.caseId, approvedAt: idesignTreatmentPlans.approvedAt }).from(idesignTreatmentPlans).where(eq(idesignTreatmentPlans.status, 'approved')),
@@ -175,7 +177,7 @@ export async function GET(request: Request) {
           doctorName: (row.doctorAccountId ? accountById.get(row.doctorAccountId)?.label : null) ?? row.sourceDoctorName ?? null,
           salesAccountId: row.salesAccountId,
           salesName: (row.salesAccountId ? accountById.get(row.salesAccountId)?.label : null) ?? row.sourceSalesName ?? null,
-          category: row.category ?? 'iAlign',
+          category: row.category ?? (tab === 'positioner' ? POSITIONER_CATEGORY : ALIGNER_CATEGORY),
           approvedOn: approvedOnByCase.get(row.id) ?? null,
           paid: Boolean(row.paid),
           country: resolveCountry(row.doctorAccountId, row.salesAccountId, row.sourceCountry),
@@ -194,18 +196,18 @@ export async function GET(request: Request) {
     const leaderboardSales = salesAccounts.filter((account) => (salesId ? account.id === salesId : (!country || account.country === country || salesWithCases.has(account.id))))
     const targets = parseSalesTargets(targetRow[0]?.value)
 
-    const scopedFinanceRows = scopeFinance(financeRows).filter((row) => row.category !== 'Dental Lab' && (!category || row.category === category))
-    // The Aligner payments panel matches the Finance page's Clear Aligners tab (iAlign only); the case volume chart still uses every category.
-    const finance = designer ? null : buildAdminFinance(scopedFinanceRows.filter((row) => financeTabForCategory(row.category) === 'aligners'), today, period)
+    const scopedFinanceRows = scopeFinance(financeRows).filter((row) => (tab === 'positioner' ? row.category === POSITIONER_CATEGORY : row.category !== 'Dental Lab' && row.category !== POSITIONER_CATEGORY) && (!category || row.category === category))
+    // The payments panel matches the Finance page's tab of the same category (iAlign only for Clear Aligners); the case volume chart still uses every category.
+    const finance = designer ? null : buildAdminFinance(scopedFinanceRows.filter((row) => financeTabForCategory(row.category) === tab), today, period)
     const payments = scopedFinanceRows.flatMap((row) => row.paymentStatus === 'Paid' && row.paymentDate ? [{ paidOn: row.paymentDate, category: row.category, salesAccountId: row.salesAccountId, aligner: financeTabForCategory(row.category) === 'aligners' }] : [])
 
     return NextResponse.json({
       ...base,
       options: { countries, sales: salesInCountry.map(({ id, name }) => ({ id, name })), doctors: doctorOptions, categories: [...new Set(allCases.map((row) => row.category))].sort() },
-      aligners: buildAdminAlignerOverview(cases, leaderboardSales, designer ? {} : targets, now, payments, period),
+      aligners: buildAdminAlignerOverview(cases, leaderboardSales, designer || tab === 'positioner' ? {} : targets, now, payments, period),
       registered: designer ? null : registeredDoctors(scopedDoctors(), period),
       finance,
-      allTargets: isAdminRole(role) ? salesAccounts.map((account) => ({ id: account.id, name: account.name, country: account.country, target: targets[account.id] ?? 0 })) : [],
+      allTargets: isAdminRole(role) && tab === 'aligners' ? salesAccounts.map((account) => ({ id: account.id, name: account.name, country: account.country, target: targets[account.id] ?? 0 })) : [],
     })
   }
 

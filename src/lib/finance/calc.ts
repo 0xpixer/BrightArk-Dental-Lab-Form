@@ -1,4 +1,5 @@
 import { IDESIGN_CATEGORIES, IDESIGN_CURRENCIES, IDESIGN_PAYMENT_STATUSES } from '@/lib/idesign/orders'
+import { CLEAR_ALIGNER, OCCLUSAL_POSITIONER, caseListPath } from '@/lib/idesign/orderTypes'
 
 // Client-safe finance maths (no database imports), shared by the API and the Finance table.
 export const FINANCE_CATEGORIES = IDESIGN_CATEGORIES
@@ -6,16 +7,18 @@ export const FINANCE_PAYMENT_STATUSES = IDESIGN_PAYMENT_STATUSES
 export const FINANCE_CURRENCIES = IDESIGN_CURRENCIES
 export const DENTAL_LAB_CATEGORY = 'Dental Lab'
 export const ALIGNER_CATEGORY = 'iAlign'
+export const POSITIONER_CATEGORY = 'Occlusal Positioner'
 /** Tabs that each hold a set of categories. */
-export const FINANCE_CATEGORY_TABS = ['aligners', 'dental', 'devices'] as const
+export const FINANCE_CATEGORY_TABS = ['aligners', 'positioner', 'dental', 'devices'] as const
 export type FinanceCategoryTab = (typeof FINANCE_CATEGORY_TABS)[number]
 /** Page tabs, in display order: Overview shows every category together. */
 export const FINANCE_TABS = ['overview', ...FINANCE_CATEGORY_TABS] as const
 export type FinanceTab = (typeof FINANCE_TABS)[number]
 
-/** Clear Aligners is iAlign, Dental Lab is Dental Lab, and Devices & Service holds every other category. */
+/** Clear Aligners is iAlign, Occlusal Positioner and Dental Lab hold their own category, and Devices & Service holds every other category. */
 export function financeTabForCategory(category: string): FinanceCategoryTab {
   if (category === ALIGNER_CATEGORY) return 'aligners'
+  if (category === POSITIONER_CATEGORY) return 'positioner'
   if (category === DENTAL_LAB_CATEGORY) return 'dental'
   return 'devices'
 }
@@ -25,7 +28,7 @@ export function financeTabCategories(tab: FinanceTab): string[] {
 }
 
 export function parseFinanceTab(value: string | null | undefined): FinanceTab {
-  return value === 'aligners' || value === 'dental' || value === 'devices' ? value : 'overview'
+  return FINANCE_CATEGORY_TABS.find((tab) => tab === value) ?? 'overview'
 }
 
 /** The Finance page URL for a tab; Overview is the default and needs no parameter. */
@@ -38,9 +41,9 @@ export function financeTabHref(base: string, tab: FinanceTab | undefined, overdu
 }
 
 /** Where a Finance row's "Open order" link goes, for the admin dashboard or the doctor portal. */
-export function financeOrderHref(row: { caseId: number | null; dentalOrderId: number | null }, area: 'admin' | 'portal') {
+export function financeOrderHref(row: { caseId: number | null; dentalOrderId: number | null; category?: string }, area: 'admin' | 'portal') {
   if (row.dentalOrderId) return area === 'admin' ? `/admin/submissions/${row.dentalOrderId}` : `/portal/orders/${row.dentalOrderId}`
-  if (row.caseId) return `/${area}/idesign/orders/${row.caseId}`
+  if (row.caseId) return `${caseListPath(area, row.category === POSITIONER_CATEGORY ? OCCLUSAL_POSITIONER : CLEAR_ALIGNER)}/${row.caseId}`
   return null
 }
 

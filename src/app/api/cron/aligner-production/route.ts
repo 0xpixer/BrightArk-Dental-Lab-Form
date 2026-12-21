@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, alignerProduction, idesignCases, idesignOrders, idesignTreatmentCourses } from '@/lib/db/schema'
 import { accountEmail, appLink, sendTransactionalEmail } from '@/lib/email'
+import { CLEAR_ALIGNER } from '@/lib/idesign/orderTypes'
 import { batchLabel, isProductionReminderDue, nextProductionDue } from '@/lib/idesign/production'
 import { effectiveTotalStagesSql, nextProductionDueSql, productionToday } from '@/lib/idesign/productionServer'
 
@@ -35,6 +36,8 @@ export async function GET(request: NextRequest) {
     .leftJoin(idesignOrders, eq(idesignOrders.id, idesignCases.importedOrderId))
     .leftJoin(idesignTreatmentCourses, eq(idesignTreatmentCourses.caseId, idesignCases.id))
     .where(and(
+      // An occlusal positioner has no further batches; its row only holds the delivery date.
+      eq(idesignCases.orderType, CLEAR_ALIGNER),
       sql`${nextProductionDueSql} <= ${today}::date`,
       or(isNull(alignerProduction.notifiedBatch), sql`${alignerProduction.notifiedBatch} <> ${alignerProduction.deliveredBatch}`),
       // A canceled or suspended order is not produced further.

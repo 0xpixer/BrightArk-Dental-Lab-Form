@@ -2,11 +2,14 @@ import { z } from 'zod'
 
 const dateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), 'Enter a valid date')
 
-export const startTreatmentCourseSchema = z.object({
+/** Longest a clear aligner stage may be worn. Occlusal positioners pass their own, longer limit. */
+export const MAX_STAGE_DAYS = 60
+
+export const startTreatmentCourseSchemaFor = (maxDays: number) => z.object({
   startDate: dateValue,
   totalSteps: z.number().int().min(1).max(100),
-  defaultDurationDays: z.number().int().min(1).max(60).default(10),
-  durations: z.array(z.number().int().min(1).max(60)).min(1).max(100),
+  defaultDurationDays: z.number().int().min(1).max(maxDays).default(10),
+  durations: z.array(z.number().int().min(1).max(maxDays)).min(1).max(100),
   timezone: z.string().trim().min(1).max(80).default('Asia/Jakarta'),
 }).superRefine((value, context) => {
   if (value.durations.length !== value.totalSteps) {
@@ -14,8 +17,10 @@ export const startTreatmentCourseSchema = z.object({
   }
 })
 
-export const updateTreatmentDurationsSchema = z.object({
-  durations: z.array(z.number().int().min(1).max(60)).min(1).max(100),
+export const startTreatmentCourseSchema = startTreatmentCourseSchemaFor(MAX_STAGE_DAYS)
+
+export const updateTreatmentDurationsSchemaFor = (maxDays: number) => z.object({
+  durations: z.array(z.number().int().min(1).max(maxDays)).min(1).max(100),
 })
 
 export interface CalculatedStep {

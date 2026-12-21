@@ -8,6 +8,8 @@ import { ArrowLeft, CirclePause, MoveLeft, Play, Plus, Save, Trash2, X } from 'l
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { IDesignNotifications } from './IDesignNotifications'
 import { IDESIGN_PROGRESS_STYLES } from '@/lib/idesign/orders'
+import { OCCLUSAL_POSITIONER, caseContextFromPath, caseListPath, parseOrderType } from '@/lib/idesign/orderTypes'
+import { positionerDurations, positionerWearText, type PositionerDefaultWear } from '@/lib/idesign/positioner'
 import type { IDesignCaseInformationData } from '@/components/admin/NewIDesignOrderForm'
 import { IDesignPatientAvatar } from './IDesignPatientAvatar'
 import { IDESIGN_VIEW_BUTTON_CLASS, approveIDesignPlan, TreatmentPlanHeader, TreatmentPlanList, type IDesignPlanRow } from './IDesignTreatmentPlans'
@@ -32,6 +34,7 @@ interface DetailPayload {
   plans: PlanRow[]
   activities: Array<{ id: number; detail: string; actorName: string; createdAt: string }>
   course: CourseRow | null
+  defaultWear: PositionerDefaultWear | null
   permissions: { canManagePlans: boolean; canUpdateStatus: boolean; statusOptions: string[]; canApprovePlans: boolean; canManageSchedule: boolean; canViewEditablePlan: boolean; canViewCommercial: boolean; canEditCaseInformation: boolean; canResubmitCase: boolean; canDownloadCaseFiles: boolean; canDeleteCase: boolean; showSales: boolean }
 }
 
@@ -40,8 +43,7 @@ type DetailTab = 'case-information' | 'treatment-progress'
 export function IDesignCaseDetail({ caseId }: { caseId: number }) {
   const pathname = usePathname()
   const router = useRouter()
-  const portal = pathname.startsWith('/portal')
-  const listHref = portal ? '/portal/idesign/orders' : '/admin/idesign/orders'
+  const { area, orderType: pageOrderType, listHref } = caseContextFromPath(pathname)
   const [data, setData] = useState<DetailPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -58,7 +60,11 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
     const response = await fetch(`/api/idesign/cases/${caseId}`, { cache: 'no-store' })
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) setError(payload.error ?? 'Unable to load case')
-    else {
+    else if (parseOrderType(payload.case.orderType) !== pageOrderType) {
+      // The link was for the other category's section; open the case under its own.
+      router.replace(`${caseListPath(area, payload.case.orderType)}/${caseId}`)
+      return
+    } else {
       setData(payload)
       setError(null)
       // A returned case opens on the form the doctor has to update.
@@ -66,7 +72,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
       openedTab.current = true
     }
     setLoading(false)
-  }, [caseId])
+  }, [caseId, area, pageOrderType, router])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -97,6 +103,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
   if (loading && !data) return <div className="py-20 text-center text-sm text-text-muted">Loading case...</div>
   if (!data) return <div className="rounded-card border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error ?? 'Case not found'}</div>
 
+  const positioner = pageOrderType === OCCLUSAL_POSITIONER
   return <div className="mx-auto max-w-7xl space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-3"><Link href={listHref} className="grid h-11 w-11 shrink-0 place-items-center rounded-card border border-border bg-surface text-text-muted hover:bg-bg hover:text-text md:h-9 md:w-9" title="Back to orders"><MorphIcon icon={ArrowLeft} hoverIcon={MoveLeft} className="h-4 w-4" /></Link><IDesignPatientAvatar name={data.case.patientName} files={data.case.fileUrls} /><div><div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold text-text">{data.case.patientName}</h1>{data.permissions.canUpdateStatus ? <StatusSelect caseId={caseId} value={data.case.latestProgress} options={data.permissions.statusOptions} reload={load} /> : <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${IDESIGN_PROGRESS_STYLES[data.case.latestProgress] ?? 'border-border bg-bg text-text-muted'}`}>{data.case.latestProgress}</span>}</div><p className="mt-1 text-sm text-text-muted">{formatPatientDemographics(data.case.gender, data.case.dateOfBirth)}</p></div></div>
@@ -108,7 +115,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
       <Summary label="Doctor" value={data.case.doctorName || 'Unassigned'} />
       <Summary label="Clinic" value={data.case.clinicName || 'Unassigned'} />
       {data.permissions.showSales && <Summary label="Sales" value={data.case.salesName || 'Unassigned'} />}
-      <Summary label="Est. wear schedule" value={data.course ? `Stage ${data.course.currentStep} of ${data.course.totalSteps}` : 'Not scheduled'} />
+      <Summary label="Est. wear schedule" value={positioner ? positionerWearText(courseWear(data.course), data.defaultWear, localDateValue(new Date())).progress : data.course ? `Stage ${data.course.currentStep} of ${data.course.totalSteps}` : 'Not scheduled'} />
       <StatusSummary value={data.case.latestProgress} onReview={reviewTreatmentPlan} />
     </section>
 
@@ -120,7 +127,7 @@ export function IDesignCaseDetail({ caseId }: { caseId: number }) {
       {activeTab === 'treatment-progress' && <div className="space-y-6">
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <div id="treatment-plan-section" className={`scroll-mt-6 rounded-card ${highlightPlan ? 'plan-attention-flash' : ''}`}><TreatmentPlanPanel data={data} caseId={caseId} reload={load} /></div>
-          <WearSchedulePanel course={data.course} importedTotalSteps={Number(data.importedOrder?.totalSteps) || undefined} canManage={data.permissions.canManageSchedule} caseId={caseId} reload={load} />
+          <WearSchedulePanel positioner={positioner} defaultWear={data.defaultWear} course={data.course} importedTotalSteps={Number(data.importedOrder?.totalSteps) || undefined} canManage={data.permissions.canManageSchedule} caseId={caseId} reload={load} />
         </div>
         <ActivityPanel activities={data.activities} />
       </div>
@@ -194,10 +201,15 @@ function TreatmentPlanPanel({ data, caseId, reload }: { data: DetailPayload; cas
   </section>
 }
 
-export function WearSchedulePanel({ course, importedTotalSteps, canManage, caseId, reload }: { course: CourseRow | null; importedTotalSteps?: number; canManage: boolean; caseId: number; reload: () => Promise<void> }) {
+/** The dates of a set schedule that a positioner's wear text needs. */
+function courseWear(course: CourseRow | null) {
+  return course && { ...course, finishDate: course.currentEstimatedFinish }
+}
+
+export function WearSchedulePanel({ positioner = false, defaultWear = null, course, importedTotalSteps, canManage, caseId, reload }: { positioner?: boolean; defaultWear?: PositionerDefaultWear | null; course: CourseRow | null; importedTotalSteps?: number; canManage: boolean; caseId: number; reload: () => Promise<void> }) {
   const today = localDateValue(new Date())
-  const [startDate, setStartDate] = useState(today)
-  const [totalSteps, setTotalSteps] = useState(Math.max(1, importedTotalSteps ?? 10))
+  const [startDate, setStartDate] = useState(defaultWear?.startDate ?? today)
+  const [totalSteps, setTotalSteps] = useState(positioner ? defaultWear?.sets ?? 1 : Math.max(1, importedTotalSteps ?? 10))
   const [durationDays, setDurationDays] = useState(10)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -209,6 +221,11 @@ export function WearSchedulePanel({ course, importedTotalSteps, canManage, caseI
       setDurationDays(course.defaultDurationDays)
     }
   }, [course])
+  // Every positioner set lasts three calendar months; an aligner stage lasts the chosen number of days.
+  const durations = positioner ? startDate ? positionerDurations(startDate, totalSteps) : [] : Array.from({ length: totalSteps }, () => durationDays)
+  const schedule = { startDate, totalSteps, defaultDurationDays: durations[0] ?? durationDays, durations, timezone: 'Asia/Jakarta' }
+  const unit = positioner ? 'Set' : 'Stage'
+  const wear = positioner ? positionerWearText(courseWear(course), defaultWear, today) : null
   const resize = (count: number) => setTotalSteps(Math.min(100, Math.max(1, count)))
   const request = async (method: 'POST' | 'PATCH', body: Record<string, unknown>) => {
     setBusy(true)
@@ -221,21 +238,22 @@ export function WearSchedulePanel({ course, importedTotalSteps, canManage, caseI
   }
 
   return <section className="overflow-hidden rounded-card border border-border bg-surface">
-    <div className="border-b border-border px-4 py-4"><div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 className="text-sm font-semibold text-text">Patient Wear Schedule</h2></div><p className="mt-1 text-xs text-text-muted">The current stage is calculated automatically from the wear schedule.</p></div>
+    <div className="border-b border-border px-4 py-4"><div className="flex items-center gap-2"><span className="h-4 w-1 shrink-0 rounded-full bg-primary" aria-hidden /><h2 className="text-sm font-semibold text-text">Patient Wear Schedule</h2></div><p className="mt-1 text-xs text-text-muted">{positioner ? 'One set is worn for 3 months from delivery unless a schedule is set.' : 'The current stage is calculated automatically from the wear schedule.'}</p></div>
     <div className="space-y-4 p-4">
+      {wear && <div className="space-y-2"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-medium text-primary">{wear.progress}</p><p className="text-xs text-text-muted">{wear.detail}</p></div><div className="h-2 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-text transition-[width]" style={{ width: `${Math.min(100, wear.percent)}%` }} /></div></div>}
       {!course ? canManage ? <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="First wear date"><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} /></Field>
-          <Field label="Total stages"><input type="number" min={1} max={100} value={totalSteps} onChange={(event) => resize(Number(event.target.value))} className={inputClass} /></Field>
-          <Field label="Duration per stage"><div className="grid grid-cols-3 gap-1">{[{ label: '7 days', value: 7 }, { label: '10 days', value: 10 }, { label: '2 weeks', value: 14 }].map((option) => <button key={option.value} type="button" onClick={() => setDurationDays(option.value)} className={`h-10 rounded-card border text-xs font-medium ${durationDays === option.value ? 'border-text bg-text text-white' : 'border-border hover:bg-bg'}`}>{option.label}</button>)}</div></Field>
+          <Field label={positioner ? 'Total sets' : 'Total stages'}><input type="number" min={1} max={100} value={totalSteps} onChange={(event) => resize(Number(event.target.value))} className={inputClass} /></Field>
+          <Field label={positioner ? 'Duration per set' : 'Duration per stage'}>{positioner ? <p className="flex h-10 items-center text-sm text-text">3 months</p> : <div className="grid grid-cols-3 gap-1">{[{ label: '7 days', value: 7 }, { label: '10 days', value: 10 }, { label: '2 weeks', value: 14 }].map((option) => <button key={option.value} type="button" onClick={() => setDurationDays(option.value)} className={`h-10 rounded-card border text-xs font-medium ${durationDays === option.value ? 'border-text bg-text text-white' : 'border-border hover:bg-bg'}`}>{option.label}</button>)}</div>}</Field>
         </div>
-        <button type="button" disabled={busy} onClick={() => void request('POST', { startDate, totalSteps, defaultDurationDays: durationDays, durations: Array.from({ length: totalSteps }, () => durationDays), timezone: 'Asia/Jakarta' })} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"><MorphIcon icon={Play} className="h-4 w-4" />Start Wear Schedule</button>
-      </div> : <p className="py-8 text-center text-sm text-text-muted">An authorized user can start the wear schedule.</p> : <>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Summary label="Progress" value={`Stage ${course.currentStep} of ${course.totalSteps}`} valueClassName="text-primary" /><Summary label="Next suggested change" value={formatDate(course.nextSuggestedChange)} /><Summary label="Estimated finish" value={formatDate(course.currentEstimatedFinish)} /><Summary label="Schedule status" value={titleCase(course.status)} /></div>
-        <div className="h-2 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-text transition-[width]" style={{ width: `${Math.min(100, course.currentStep / course.totalSteps * 100)}%` }} /></div>
+        <button type="button" disabled={busy || !startDate} onClick={() => void request('POST', schedule)} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"><MorphIcon icon={Play} className="h-4 w-4" />Start Wear Schedule</button>
+      </div> : positioner ? null : <p className="py-8 text-center text-sm text-text-muted">An authorized user can start the wear schedule.</p> : <>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Summary label="Progress" value={`${unit} ${course.currentStep} of ${course.totalSteps}`} valueClassName="text-primary" /><Summary label="Next suggested change" value={formatDate(course.nextSuggestedChange)} /><Summary label="Estimated finish" value={formatDate(course.currentEstimatedFinish)} /><Summary label="Schedule status" value={titleCase(course.status)} /></div>
+        {!positioner && <div className="h-2 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-text transition-[width]" style={{ width: `${Math.min(100, course.currentStep / course.totalSteps * 100)}%` }} /></div>}
         {canManage && <div className="flex flex-wrap items-start gap-2">{course.status === 'paused' ? <button type="button" disabled={busy} onClick={() => void request('PATCH', { action: 'resume', actualDate: today })} className="inline-flex h-9 items-center gap-2 rounded-card border border-border px-3 text-xs font-semibold hover:bg-bg"><MorphIcon icon={Play} className="h-3.5 w-3.5" />Resume</button> : course.status !== 'completed' && <button type="button" disabled={busy} onClick={() => void request('PATCH', { action: 'pause' })} className="inline-flex h-9 items-center gap-2 rounded-card border border-border px-3 text-xs font-semibold hover:bg-bg"><MorphIcon icon={CirclePause} className="h-3.5 w-3.5" />Pause</button>}
-        <details className="min-w-0 flex-1 rounded-card border border-border max-md:open:basis-full"><summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-text">Edit wear schedule</summary><div className="space-y-3 border-t border-border p-3"><div className="grid gap-3 sm:grid-cols-3"><Field label="First wear date"><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} /></Field><Field label="Total stages"><input type="number" min={1} max={100} value={totalSteps} onChange={(event) => resize(Number(event.target.value))} className={inputClass} /></Field><Field label="Duration per stage"><div className="grid grid-cols-3 gap-1">{[{ label: '7 days', value: 7 }, { label: '10 days', value: 10 }, { label: '2 weeks', value: 14 }].map((option) => <button key={option.value} type="button" onClick={() => setDurationDays(option.value)} className={`h-10 rounded-card border text-xs font-medium ${durationDays === option.value ? 'border-text bg-text text-white' : 'border-border hover:bg-bg'}`}>{option.label}</button>)}</div></Field></div><button type="button" disabled={busy} onClick={() => void request('PATCH', { action: 'reset', startDate, totalSteps, defaultDurationDays: durationDays, durations: Array.from({ length: totalSteps }, () => durationDays), timezone: 'Asia/Jakarta' })} className="inline-flex h-9 items-center gap-2 rounded-card bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"><MorphIcon icon={Save} className="h-3.5 w-3.5" />Save Schedule</button></div></details></div>}
-        <HScroll><table className="w-full text-left md:min-w-[620px]"><thead className="border-b border-border text-xs uppercase text-text-muted"><tr><th className="px-2 py-2 md:px-3">Stage</th><th className="hidden px-2 py-2 md:px-3 md:table-cell">Duration</th><th className="px-2 py-2 md:px-3">Suggested start</th><th className="px-2 py-2 md:px-3">Suggested end</th><th className="px-2 py-2 md:px-3">Status</th></tr></thead><tbody>{course.steps.map((step) => {
+        <details className="min-w-0 flex-1 rounded-card border border-border max-md:open:basis-full"><summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-text">Edit wear schedule</summary><div className="space-y-3 border-t border-border p-3"><div className="grid gap-3 sm:grid-cols-3"><Field label="First wear date"><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} /></Field><Field label={positioner ? 'Total sets' : 'Total stages'}><input type="number" min={1} max={100} value={totalSteps} onChange={(event) => resize(Number(event.target.value))} className={inputClass} /></Field><Field label={positioner ? 'Duration per set' : 'Duration per stage'}>{positioner ? <p className="flex h-10 items-center text-sm text-text">3 months</p> : <div className="grid grid-cols-3 gap-1">{[{ label: '7 days', value: 7 }, { label: '10 days', value: 10 }, { label: '2 weeks', value: 14 }].map((option) => <button key={option.value} type="button" onClick={() => setDurationDays(option.value)} className={`h-10 rounded-card border text-xs font-medium ${durationDays === option.value ? 'border-text bg-text text-white' : 'border-border hover:bg-bg'}`}>{option.label}</button>)}</div>}</Field></div><button type="button" disabled={busy || !startDate} onClick={() => void request('PATCH', { action: 'reset', ...schedule })} className="inline-flex h-9 items-center gap-2 rounded-card bg-text px-3 text-xs font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"><MorphIcon icon={Save} className="h-3.5 w-3.5" />Save Schedule</button></div></details></div>}
+        <HScroll><table className="w-full text-left md:min-w-[620px]"><thead className="border-b border-border text-xs uppercase text-text-muted"><tr><th className="px-2 py-2 md:px-3">{unit}</th><th className="hidden px-2 py-2 md:px-3 md:table-cell">Duration</th><th className="px-2 py-2 md:px-3">Suggested start</th><th className="px-2 py-2 md:px-3">Suggested end</th><th className="px-2 py-2 md:px-3">Status</th></tr></thead><tbody>{course.steps.map((step) => {
           const current = step.status === 'current'
           return <tr key={step.id} className={`border-b last:border-0 ${current ? 'border-neutral-700 bg-text text-white' : 'border-border'}`}><td className="px-2 py-2 text-xs md:text-sm font-medium md:px-3">{step.stepNumber}</td><td className="hidden px-2 py-2 md:px-3 text-xs md:text-sm md:table-cell">{step.durationDays} days</td><td className={`px-2 py-2 md:px-3 text-xs md:text-sm ${current ? 'text-white' : 'text-text-muted'}`}>{formatDate(step.actualStartDate || step.suggestedStartDate)}</td><td className={`px-2 py-2 md:px-3 text-xs md:text-sm ${current ? 'text-white' : 'text-text-muted'}`}>{formatDate(step.suggestedEndDate)}</td><td className={`px-2 py-2 md:px-3 text-xs font-medium capitalize ${current ? 'text-white' : 'text-text-muted'}`}>{step.status}</td></tr>
         })}</tbody></table></HScroll>

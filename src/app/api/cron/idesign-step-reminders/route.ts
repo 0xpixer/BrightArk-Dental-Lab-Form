@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/db/client'
 import { idesignCases, idesignTreatmentCourses, idesignTreatmentSteps } from '@/lib/db/schema'
 import { notifyIDesignCase } from '@/lib/idesign/notifications'
+import { OCCLUSAL_POSITIONER } from '@/lib/idesign/orderTypes'
 import { addDaysToDate, calculateAutomaticTreatmentProgress, dateInTimezone } from '@/lib/idesign/schedule'
 
 export async function GET(request: NextRequest) {
@@ -24,6 +25,7 @@ export async function GET(request: NextRequest) {
     timezone: idesignTreatmentCourses.timezone,
     caseId: idesignCases.id,
     orderNo: idesignCases.orderNo,
+    orderType: idesignCases.orderType,
     patientName: idesignCases.patientName,
     doctorAccountId: idesignCases.doctorAccountId,
     salesAccountId: idesignCases.salesAccountId,
@@ -57,10 +59,12 @@ export async function GET(request: NextRequest) {
 
   let sent = 0
   for (const { course: item, progress } of due) {
+    const positioner = item.orderType === OCCLUSAL_POSITIONER
+    const unit = positioner ? 'Set' : 'Stage'
     sent += await notifyIDesignCase(item, {
       type: 'step_reminder',
-      title: 'Suggested aligner change tomorrow',
-      body: `${item.patientName} is scheduled to move from Stage ${progress.currentStage} to Stage ${Math.min(progress.currentStage + 1, item.totalSteps)} tomorrow.`,
+      title: positioner ? 'Suggested positioner change tomorrow' : 'Suggested aligner change tomorrow',
+      body: `${item.patientName} is scheduled to move from ${unit} ${progress.currentStage} to ${unit} ${Math.min(progress.currentStage + 1, item.totalSteps)} tomorrow.`,
       dedupeKey: `stage-reminder-${item.courseId}-${progress.currentStage}-${tomorrow}`,
       audience: 'clinical',
     })

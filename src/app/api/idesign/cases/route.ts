@@ -1,12 +1,15 @@
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
 import { isSalesRole } from '@/lib/admin/roles'
 import { NextResponse } from 'next/server'
 import { createFinanceRowForCase } from '@/lib/finance/autoCreate'
 import { requireSession } from '@/lib/admin/session'
 import { getDb } from '@/lib/db/client'
-import { adminUsers, idesignCases, idesignOrders, idesignTreatmentCourses, idesignTreatmentPlans, idesignTreatmentSteps } from '@/lib/db/schema'
+import { adminUsers, alignerProduction, idesignCases, idesignOrders, idesignTreatmentCourses, idesignTreatmentPlans, idesignTreatmentSteps } from '@/lib/db/schema'
 import { canApproveIDesignPlans, canAssignIDesignOrders, canCreateIDesignCases, canManageIDesignSchedule, canViewIDesign, getIDesignCaseAccessCondition } from '@/lib/idesign/access'
-import { createIDesignCaseOrderNo, createIDesignCaseSchema, IDESIGN_SUBMITTED_PROGRESS } from '@/lib/idesign/cases'
+import { createIDesignCaseOrderNo, createCaseSchemaFor, IDESIGN_SUBMITTED_PROGRESS } from '@/lib/idesign/cases'
+import { OCCLUSAL_POSITIONER, parseOrderType } from '@/lib/idesign/orderTypes'
+import { defaultPositionerWear } from '@/lib/idesign/positioner'
+import { productionToday } from '@/lib/idesign/productionServer'
 import { getOrderOwnerId } from '@/lib/portal/access'
 import { calculateAutomaticTreatmentProgress, dateInTimezone } from '@/lib/idesign/schedule'
 import { queueAlignerLarkNotification } from '@/lib/idesign/larkAligner'
@@ -27,7 +30,8 @@ export async function GET(request: Request) {
   const search = searchParams.get('search')?.trim()
   // Overview links open this list with filters in the URL (stage, dates, doctor, sales, country, category).
   const listFilters = parseCaseListFilters(searchParams)
-  const conditions = []
+  const orderType = parseOrderType(searchParams.get('orderType'))
+  const conditions: SQL[] = [eq(idesignCases.orderType, orderType)]
   const accessCondition = await getIDesignCaseAccessCondition(Number(session!.user.id), session!.user.role)
   if (accessCondition) conditions.push(accessCondition)
   if (search) {
@@ -60,15 +64,19 @@ export async function GET(request: Request) {
   const accountNames = new Map(accounts.map((account) => [account.id, account.name || account.username]))
   const caseIds = rows.map((row) => row.id)
   const importedOrderIds = rows.flatMap((row) => row.importedOrderId ? [row.importedOrderId] : [])
-  const [plans, courses, importedOrders] = await Promise.all([
+  const [plans, courses, importedOrders, deliveries] = await Promise.all([
     caseIds.length
       ? db.select({ caseId: idesignTreatmentPlans.caseId, versionNumber: idesignTreatmentPlans.versionNumber, status: idesignTreatmentPlans.status }).from(idesignTreatmentPlans).where(inArray(idesignTreatmentPlans.caseId, caseIds)).orderBy(asc(idesignTreatmentPlans.versionNumber))
       : Promise.resolve([]),
     caseIds.length
-      ? db.select({ id: idesignTreatmentCourses.id, caseId: idesignTreatmentCourses.caseId, status: idesignTreatmentCourses.status, currentStep: idesignTreatmentCourses.currentStep, totalSteps: idesignTreatmentCourses.totalSteps, timezone: idesignTreatmentCourses.timezone }).from(idesignTreatmentCourses).where(inArray(idesignTreatmentCourses.caseId, caseIds))
+      ? db.select({ id: idesignTreatmentCourses.id, caseId: idesignTreatmentCourses.caseId, status: idesignTreatmentCourses.status, currentStep: idesignTreatmentCourses.currentStep, totalSteps: idesignTreatmentCourses.totalSteps, timezone: idesignTreatmentCourses.timezone, startDate: idesignTreatmentCourses.startDate, finishDate: idesignTreatmentCourses.currentEstimatedFinish }).from(idesignTreatmentCourses).where(inArray(idesignTreatmentCourses.caseId, caseIds))
       : Promise.resolve([]),
     importedOrderIds.length
       ? db.select({ id: idesignOrders.id, doctorName: idesignOrders.doctorName, sourceUpdatedOn: idesignOrders.sourceUpdatedOn, totalSteps: idesignOrders.totalSteps }).from(idesignOrders).where(inArray(idesignOrders.id, importedOrderIds))
+      : Promise.resolve([]),
+    // A positioner without a schedule is worn from the day it was delivered.
+    orderType === OCCLUSAL_POSITIONER && caseIds.length
+      ? db.select({ caseId: alignerProduction.caseId, deliveredOn: alignerProduction.batchDeliveredOn }).from(alignerProduction).where(inArray(alignerProduction.caseId, caseIds))
       : Promise.resolve([]),
   ])
   const courseIds = courses.map((course) => course.id)
@@ -94,6 +102,8 @@ export async function GET(request: Request) {
     }]
   }))
   const importedOrdersById = new Map(importedOrders.map((order) => [order.id, order]))
+  const deliveredOnByCase = new Map(deliveries.map((row) => [row.caseId, row.deliveredOn]))
+  const today = productionToday()
   const total = totalRows[0]?.count ?? 0
 
   return NextResponse.json({
@@ -109,6 +119,7 @@ export async function GET(request: Request) {
         currentPlanStatus: currentPlans.get(row.id)?.status ?? null,
         importedTotalSteps: Number(importedOrder?.totalSteps) || null,
         course: coursesByCase.get(row.id) ?? null,
+        defaultWear: orderType === OCCLUSAL_POSITIONER ? defaultPositionerWear(row.latestProgress, deliveredOnByCase.get(row.id), today) : null,
       }
     }),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -136,7 +147,9 @@ export async function POST(request: Request) {
   if (error) return error
   if (!canCreateIDesignCases(session!.user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const parsed = createIDesignCaseSchema.safeParse(await request.json().catch(() => null))
+  const body = await request.json().catch(() => null)
+  const orderType = parseOrderType(body?.orderType)
+  const parsed = createCaseSchemaFor(orderType).safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Please check the highlighted fields', details: parsed.error.flatten() }, { status: 400 })
   }
@@ -155,9 +168,9 @@ export async function POST(request: Request) {
     const created = await persistIDesignSubmission({
       createCase: async () => {
         const [caseRow] = await db.insert(idesignCases).values({
-          orderNo: createIDesignCaseOrderNo(),
-          orderType: 'clear_aligner',
+          orderNo: createIDesignCaseOrderNo(new Date(), orderType),
           ...parsed.data,
+          orderType,
           latestProgress: IDESIGN_SUBMITTED_PROGRESS,
           createdBy: userId,
           doctorAccountId,

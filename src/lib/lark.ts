@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { caseListPath, orderTypeInfo } from '@/lib/idesign/orderTypes'
 
 type LarkWebhookResponse = {
   code?: unknown
@@ -91,6 +92,8 @@ export type LarkAlignerEvent = 'submitted' | 'approved'
 export interface LarkAlignerCase {
   id: number
   orderNo: string
+  /** Clear aligner when omitted. */
+  orderType?: string
   patientName: string
   doctorName: string | null
   clinic: string | null
@@ -107,13 +110,13 @@ interface LarkAlignerDeliveryOptions {
   reportError?: (message: string) => void
 }
 
-const ALIGNER_EVENT_TITLES: Record<LarkAlignerEvent, string> = {
-  submitted: 'New BrightArk clear aligner order submitted',
-  approved: 'BrightArk clear aligner treatment plan approved',
+const ALIGNER_EVENT_TITLES: Record<LarkAlignerEvent, (name: string) => string> = {
+  submitted: (name) => `New BrightArk ${name} order submitted`,
+  approved: (name) => `BrightArk ${name} treatment plan approved`,
 }
 
 /**
- * Fire-and-forget Lark notification for clear aligner (iDesign) orders.
+ * Fire-and-forget Lark notification for clear aligner and occlusal positioner (iDesign) orders.
  * Silently skips when the aligner webhook is not configured and never throws.
  */
 export async function notifyLarkOfAlignerCase(
@@ -126,14 +129,14 @@ export async function notifyLarkOfAlignerCase(
   try {
     const timeLabel = event === 'approved' ? 'Approved' : 'Submitted'
     const text = [
-      ALIGNER_EVENT_TITLES[event],
+      ALIGNER_EVENT_TITLES[event](orderTypeInfo(alignerCase.orderType).name),
       `Order: ${alignerCase.orderNo} (ID ${alignerCase.id})`,
       `Doctor: ${alignerCase.doctorName?.trim() || 'Not assigned'}`,
       `Clinic: ${alignerCase.clinic?.trim() || 'Not provided'}`,
       `Patient: ${alignerCase.patientName.trim() || 'Not provided'}`,
       ...(event === 'approved' && alignerCase.planVersion ? [`Plan: V${alignerCase.planVersion}`] : []),
       `${timeLabel}: ${occurredAt.toLocaleString('en-AU', { timeZone: 'Asia/Jakarta' })} WIB`,
-      `View: ${appUrl.replace(/\/$/, '')}/admin/idesign/orders/${alignerCase.id}`,
+      `View: ${appUrl.replace(/\/$/, '')}${caseListPath('admin', alignerCase.orderType)}/${alignerCase.id}`,
     ].join('\n')
     await postLarkText(webhookUrl, text, fetcher, secret?.trim() || undefined)
     return true

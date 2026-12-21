@@ -87,8 +87,8 @@ const EMPTY_FILTERS: Filters = { period: '', country: '', salesId: '', doctorId:
 const URL_FILTER_KEYS = ['period', 'country', 'salesId', 'doctorId', 'category', 'status', 'overdue'] as const
 /** Date filters an Overview tile or month card adds; shown as chips. */
 const DATE_LINK_KEYS = ['invoiced', 'invoiceFrom', 'invoiceTo', 'paidFrom', 'paidTo'] as const
-const TAB_LABELS: Record<FinanceTab, string> = { overview: 'Overview', aligners: 'Clear Aligners', dental: 'Dental Lab', devices: 'Devices & Service' }
-const ADD_LABELS: Record<FinanceTab, string> = { overview: 'Add record', aligners: 'Add aligner record', dental: 'Add Dental Lab record', devices: 'Add device or service record' }
+const TAB_LABELS: Record<FinanceTab, string> = { overview: 'Overview', aligners: 'Clear Aligners', positioner: 'Occlusal Positioner', dental: 'Dental Lab', devices: 'Devices & Service' }
+const ADD_LABELS: Record<FinanceTab, string> = { overview: 'Add record', aligners: 'Add aligner record', positioner: 'Add positioner record', dental: 'Add Dental Lab record', devices: 'Add device or service record' }
 
 /** The portal's Finance unlock token for this visit; sent with every finance request. */
 const FinanceUnlockContext = createContext<string | null>(null)

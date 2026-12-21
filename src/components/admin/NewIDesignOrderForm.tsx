@@ -9,7 +9,8 @@ import { trackAlignerOrderCreated } from '@/lib/analytics/openaiPixel'
 import { FDIToothChart } from '@/components/idesign/FDIToothChart'
 import { IDesignCaseUploads, type IDesignUploadState } from '@/components/idesign/IDesignCaseUploads'
 import { ReserveSpaceChart } from '@/components/idesign/ReserveSpaceChart'
-import { CHIEF_COMPLAINT_GROUPS, DENTITION_STAGES, IDESIGN_GENDERS, IDESIGN_REQUIRED_FILE_SLOTS, RELATIONSHIP_OPTIONS, type ReserveSpaceGap } from '@/lib/idesign/cases'
+import { CHIEF_COMPLAINT_GROUPS, DENTITION_STAGES, IDESIGN_GENDERS, RELATIONSHIP_OPTIONS, requiredFileSlots, type ReserveSpaceGap } from '@/lib/idesign/cases'
+import { CLEAR_ALIGNER, OCCLUSAL_POSITIONER, caseContextFromPath, parseOrderType } from '@/lib/idesign/orderTypes'
 
 type StepOneErrors = Partial<Record<'patientName' | 'gender' | 'dateOfBirth' | string, string>>
 type ToothField = 'extractionTeeth' | DerivedToothField
@@ -19,6 +20,8 @@ const EXTRACTION_LOCK_REASON = 'Selected under Extraction'
 type StoredFile = { url: string; name: string; size?: number; type?: string }
 
 export interface IDesignCaseInformationData {
+  /** Category of a saved case; a new order takes it from the page it is created on. */
+  orderType?: string
   patientName: string
   gender: string | null
   dateOfBirth: string | null
@@ -59,7 +62,9 @@ export function IDesignCaseInformationViewer({ caseId, value, downloadUrl, hideH
 function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hideHeader = false, canResubmit = false }: { canResubmit?: boolean; mode: 'create' | 'edit' | 'view'; caseId?: number; initialData?: IDesignCaseInformationData; onSaved?: () => Promise<void>; downloadUrl?: string; hideHeader?: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
-  const listHref = pathname.startsWith('/portal') ? '/portal/idesign/orders' : '/admin/idesign/orders'
+  const { area, orderType: pageOrderType, listHref } = caseContextFromPath(pathname)
+  const orderType = initialData ? parseOrderType(initialData.orderType) : pageOrderType
+  const requiredSlots = requiredFileSlots(orderType)
   const [step, setStep] = useState<1 | 2>(1)
   const [patientName, setPatientName] = useState(initialData?.patientName ?? '')
   const [gender, setGender] = useState(initialData?.gender ?? '')
@@ -108,7 +113,7 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
     if (complete) {
       if (!gender) errors.gender = 'Gender is required'
       if (!dateOfBirth) errors.dateOfBirth = 'Date of birth is required'
-      for (const slot of IDESIGN_REQUIRED_FILE_SLOTS) {
+      for (const slot of requiredSlots) {
         const item = files[slot]?.[0]
         if (!item || item.status !== 'success' || !item.blobUrl) errors[slot] = item?.status === 'uploading' ? 'Wait for this upload to finish' : 'This file is required'
       }
@@ -141,11 +146,11 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
       posteriorExpansionNotAllowed: posteriorExpansion, iprNotAllowed: ipr, molarDistalizationNotAllowed: distalization, remarks,
     }
     try {
-      const response = await fetch(mode === 'create' ? '/api/idesign/cases' : `/api/idesign/cases/${caseId}`, { method: mode === 'create' ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'create' ? caseInformation : { action: resubmit ? 'resubmit_case' : 'update_case_information', data: caseInformation }) })
+      const response = await fetch(mode === 'create' ? '/api/idesign/cases' : `/api/idesign/cases/${caseId}`, { method: mode === 'create' ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'create' ? { orderType, ...caseInformation } : { action: resubmit ? 'resubmit_case' : 'update_case_information', data: caseInformation }) })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Unable to save the order')
       if (mode === 'create') {
-        if (pathname.startsWith('/portal')) trackAlignerOrderCreated()
+        if (area === 'portal' && orderType === CLEAR_ALIGNER) trackAlignerOrderCreated()
         router.push(listHref)
         router.refresh()
       } else {
@@ -164,8 +169,8 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
 
   return <div className={`${mode === 'create' ? 'mx-auto max-w-6xl' : ''} space-y-4`}>
     {!hideHeader && <header className="flex items-center gap-3">
-      {mode === 'create' && <Link href={listHref} title="Back to iDesign orders" className="grid h-9 w-9 place-items-center rounded-card border border-border bg-surface text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={ArrowLeft} hoverIcon={MoveLeft} className="h-4 w-4" /><span className="sr-only">Back to iDesign orders</span></Link>}
-      <div><h1 className={`${mode === 'create' ? 'text-xl' : 'text-base'} font-semibold text-text`}>{mode === 'create' ? 'New Clear Aligner Order' : 'Case Information'}</h1><p className="mt-1 text-sm text-text-muted">{mode === 'create' ? 'Enter the patient records and clinical design preferences.' : mode === 'edit' ? 'Update patient records, case files and clinical design preferences.' : 'Patient records, case files and clinical design preferences.'}</p></div>
+      {mode === 'create' && <Link href={listHref} title="Back to orders" className="grid h-9 w-9 place-items-center rounded-card border border-border bg-surface text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={ArrowLeft} hoverIcon={MoveLeft} className="h-4 w-4" /><span className="sr-only">Back to orders</span></Link>}
+      <div><h1 className={`${mode === 'create' ? 'text-xl' : 'text-base'} font-semibold text-text`}>{mode === 'create' ? orderType === OCCLUSAL_POSITIONER ? 'New Occlusal Positioner Order' : 'New Clear Aligner Order' : 'Case Information'}</h1><p className="mt-1 text-sm text-text-muted">{mode === 'create' ? 'Enter the patient records and clinical design preferences.' : mode === 'edit' ? 'Update patient records, case files and clinical design preferences.' : 'Patient records, case files and clinical design preferences.'}</p></div>
     </header>}
 
     <StepIndicator step={step} />
@@ -184,7 +189,7 @@ function IDesignCaseForm({ mode, caseId, initialData, onSaved, downloadUrl, hide
         </section>
         <section className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[180px_1fr]">
           <SectionHeading number="1.2" title="Case Data" />
-          <IDesignCaseUploads uploadId={uploadId} value={files} onChange={setFiles} errors={stepOneErrors} enforceRequired={mode === 'create' || canResubmit} readOnly={readOnly} downloadUrl={downloadUrl} />
+          <IDesignCaseUploads requiredSlots={requiredSlots} uploadId={uploadId} value={files} onChange={setFiles} errors={stepOneErrors} enforceRequired={mode === 'create' || canResubmit} readOnly={readOnly} downloadUrl={downloadUrl} />
         </section>
         <div className="flex justify-end p-4 sm:p-6"><button type="button" onClick={goNext} className="inline-flex h-10 items-center gap-2 rounded-card bg-primary px-5 text-sm font-semibold text-white hover:bg-orange-600">Next <MorphIcon icon={ArrowRight} hoverIcon={MoveRight} className="h-4 w-4" /></button></div>
       </div> : <div>
