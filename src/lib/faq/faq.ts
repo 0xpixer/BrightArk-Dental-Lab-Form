@@ -275,61 +275,6 @@ If a plan does not match your goals, request a modification in the portal.` },
       { q: 'How should IPR be recorded and followed up?', slug: 'ipr-clinical-tips-measuring-and-recording', a: `Record the amount and timing at each contact on the IPR documentation form. At every follow-up, check contacts with floss to confirm the teeth are moving as planned.` },
     ],
   },
-  {
-    id: 'occlusal-positioner',
-    title: 'Occlusal Positioner',
-    items: [
-      { q: 'What is the BrightArk Occlusal Positioner?', slug: 'brightark-occlusal-positioner', a: `It is a customized orthodontic appliance that uses the growth force of the teeth during the mixed dentition stage to guide emerging permanent teeth into the correct position. It also corrects permanent teeth that have already erupted crooked.` },
-      { q: 'What does the Occlusal Positioner do?', slug: 'brightark-occlusal-positioner', a: `- Controls vertical jaw height
-- Adjusts arch width and length
-- Aligns the dental arch
-- Reconstructs the jaw position
-- Improves the facial profile` },
-      { q: 'What age is the Occlusal Positioner suitable for?', slug: 'brightark-occlusal-positioner', a: `From age 4: children (4–12), adolescents (12–18) and adults (18 and over). Each appliance is custom-made for the patient.` },
-      { q: 'What problems can the Occlusal Positioner help correct?', slug: 'brightark-occlusal-positioner', a: `It is designed around the common signs of malocclusion: deep overbite, crowded teeth, crossbite, deep overjet, spaced teeth and open bite. Correction goals cover three areas:
-- Teeth: alignment and a normal bite relationship.
-- Jaw: lower jaw development, better upper–lower occlusion and coordinated growth.
-- Habits: nasal breathing, natural lip closure, tongue posture and swallowing pattern.` },
-      { q: 'What are the design features of the Occlusal Positioner?', slug: 'brightark-occlusal-positioner', a: `- Tongue position
-- Frenum relief
-- Custom tooth positioning
-- Specially designed bite pad
-- Lip bumper and cheek shield
-- Air vent` },
-      { q: 'What are the advantages of the Occlusal Positioner?', slug: 'brightark-occlusal-positioner', a: `- Tailor-made to each patient's teeth from imported medical-grade materials.
-- Soft, comfortable and easy to put on and take off, which helps compliance.
-- Digitally planned, with a simulated 3D animation of the correction.
-- Designed for better efficiency, a shorter treatment time and predictable results.` },
-      { q: 'How does Occlusal Positioner treatment work?', slug: 'brightark-occlusal-positioner', a: `- Intraoral scan: capture intraoral and facial data and take digital impressions.
-- Design: create the plan, review the animated demo and select the final plan.
-- Fabrication: 3D-print the models, thermoform the appliance, trim and polish.
-- Wear: the patient wears the appliance and attends regular follow-up visits.` },
-      { q: 'What records do I need to submit an Occlusal Positioner case?', slug: 'occlusal-positioner-submission-requirements', a: `- Extraoral photos: frontal with lips relaxed, frontal smiling, 45° oblique and 90° profile.
-- Intraoral photos: frontal in occlusion, upper and lower occlusal, right and left 45° oblique, right and left 90° lateral incisor.
-- Radiographs: panoramic radiograph (OPG) and lateral cephalogram, both required.
-- Digital scans: upper and lower arch STL files with right and left buccal bite registration.
-
-Upload everything with the case through the Order Portal.` },
-      { q: 'Can I send physical casts or impressions for an Occlusal Positioner case?', slug: 'occlusal-positioner-submission-requirements', a: `No. BrightArk accepts intraoral scan data (STL files) only. Physical dental casts and conventional impressions are not accepted.` },
-      { q: 'How should I take extraoral photos for an Occlusal Positioner case?', slug: 'occlusal-positioner-submission-requirements', a: `- Use a bright, plain background: white, neutral gray or pale blue. Avoid warm or dark colors.
-- Keep the patient away from the background to reduce shadows.
-- Keep the teeth in maximum intercuspation and the Frankfort horizontal plane parallel to the floor.
-- Keep the lips relaxed, except in the frontal smiling view, which needs a full, natural smile.` },
-      { q: 'How should I take intraoral photos for an Occlusal Positioner case?', slug: 'occlusal-positioner-submission-requirements', a: `- Remove lipstick and clear food debris, saliva and blood.
-- Frame the dentition closely, with little facial tissue or retractor showing.
-- Keep maximum intercuspation for the frontal, oblique and lateral views.
-- Center oblique views on the canines and lateral views on the maxillary central incisors.
-- For occlusal views, capture each full arch symmetrically with the mouth open wide.` },
-      { q: 'What are the scan requirements for an Occlusal Positioner?', slug: 'occlusal-positioner-submission-requirements', a: `- Upper and lower STL files that keep their registered bite, plus right and left buccal bite registration.
-- A bite that matches maximum intercuspation and the intraoral photos, with no teeth passing through each other.
-- The complete dentition with clear gingival margins and no holes or defects.
-- More than 5 mm of soft tissue beyond the gingival margin.` },
-      { q: 'What are the X-ray requirements for an Occlusal Positioner?', slug: 'occlusal-positioner-submission-requirements', a: `Both a panoramic radiograph (OPG) and a lateral cephalogram are required, in diagnostic quality. Existing images are fine if they are adequate.
-- Panoramic (OPG): include both condyles and the complete upper and lower jaws, with L/R markers.
-- Lateral cephalogram: natural head position in maximum intercuspation, from forehead to neck and nasal tip to occiput, with hard and soft tissue both clear.` },
-      { q: 'What extra records are needed for Occlusal Positioner retreatment cases?', slug: 'occlusal-positioner-submission-requirements', a: `Provide the original pretreatment extraoral and intraoral photos, radiographs and dental records. Add previous treatment plans, reports and supporting documents whenever available.` },
-    ],
-  },
 ]
 
 const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'are', 'to', 'do', 'does', 'i', 'my', 'of', 'for', 'in', 'on', 'and', 'or', 'can', 'what', 'how', 'when', 'why', 'which', 'should', 'with', 'it'])

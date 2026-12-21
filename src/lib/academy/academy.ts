@@ -18,7 +18,6 @@ export const ACADEMY_SECTIONS = [
   { id: 'plan-review', course: 'basic', title: 'Checking a Treatment Plan', navLabel: 'Checking a Treatment Plan', subtitle: 'A step-by-step checklist before you approve a plan' },
   { id: 'attachment-bonding', course: 'basic', title: 'Attachments', navLabel: 'Attachments', subtitle: 'Chairside steps and tips for bonding attachments' },
   { id: 'ipr', course: 'basic', title: 'Interproximal Reduction (IPR)', navLabel: 'IPR', subtitle: 'When, how and how much to reduce' },
-  { id: 'occlusal-positioner', course: 'basic', title: 'Occlusal Positioner', navLabel: 'Occlusal Positioner', subtitle: 'What the appliance does and how to submit a case' },
   { id: 'plan-modification', course: 'advanced', title: 'Modifying a Treatment Plan', navLabel: 'Modifying a Treatment Plan', subtitle: 'Edit a plan yourself in the iDesign editor' },
   { id: 'clinical-cases', course: 'advanced', title: 'Clinical Cases', navLabel: 'Clinical Cases', subtitle: 'Real cases and how BrightArk plans them' },
   { id: 'extraction', course: 'advanced', title: 'Extraction Cases (Class III)', navLabel: 'Extraction (Class III)', subtitle: 'Planning extraction cases with clear aligners' },

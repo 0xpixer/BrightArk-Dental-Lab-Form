@@ -7,7 +7,7 @@ test('FAQ questions are unique questions and link to existing Academy articles',
   const questions = FAQ.flatMap((category) => category.items.map((item) => item.q))
   assert.equal(new Set(questions).size, questions.length)
   for (const q of questions) assert.match(q, /\?$/, q)
-  const migrations = (await Promise.all(['0044_academy.sql', '0045_academy_training_articles.sql', '0046_academy_hands_on_articles.sql', '0057_academy_occlusal_positioner.sql']
+  const migrations = (await Promise.all(['0044_academy.sql', '0045_academy_training_articles.sql', '0046_academy_hands_on_articles.sql']
     .map((file) => readFile(new URL(`../../../drizzle/${file}`, import.meta.url), 'utf8')))).join('\n')
   for (const item of FAQ.flatMap((category) => category.items)) {
     if (item.slug) assert.ok(migrations.includes(`'${item.slug}'`), `${item.slug} is an Academy article`)
@@ -34,10 +34,4 @@ test('every term must match', () => {
   const results = searchFaq('cbct dicom')
   assert.equal(results.length, 1)
   assert.equal(results[0].q, 'When is a CBCT needed?')
-})
-
-test('occlusal positioner questions are searchable', () => {
-  assert.equal(searchFaq('what is occlusal positioner')[0].q, 'What is the BrightArk Occlusal Positioner?')
-  assert.ok(searchFaq('oclusal positoner age').some((r) => r.q === 'What age is the Occlusal Positioner suitable for?'))
-  assert.ok(searchFaq('impression').some((r) => r.q === 'Can I send physical casts or impressions for an Occlusal Positioner case?'))
 })

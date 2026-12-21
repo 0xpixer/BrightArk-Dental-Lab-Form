@@ -76,7 +76,6 @@ test('migration imports every Academy article with local images', async (t) => {
     { section: 'ipr', count: 6 },
     { section: 'knowledge-base', count: 5 },
     { section: 'news', count: 4 },
-    { section: 'occlusal-positioner', count: 2 },
     { section: 'plan-modification', count: 1 },
     { section: 'plan-review', count: 8 },
   ])
