@@ -86,13 +86,20 @@ export function applyBatchChange(
 export const PRE_DELIVERY_PROGRESS = ['Approved', 'In Production', 'Produced', 'Shipped'] as const
 export const DELIVERED_PROGRESS = 'Delivered'
 
+type DeliveryState = { deliveredBatch: number | null; batchDeliveredOn: string | null }
+
+/** Delivered needs a date: orders older than the tracker were pre-filled with batch 1-10 and no date. */
+function hasDelivery(state: DeliveryState | null | undefined) {
+  return Boolean(state?.deliveredBatch && state.batchDeliveredOn)
+}
+
 /**
- * The first delivery (Not delivered → 1-10, or straight to a later batch for older cases) moves the order to
- * Delivered. Later batches, clearing the delivery, and cases already past Shipped (Completed, Suspended …) leave
- * the status alone. Returns the new status, or null when it stays.
+ * The first delivery (Not delivered → 1-10, straight to a later batch for older cases, or the date filled in on a
+ * pre-filled 1-10) moves the order to Delivered. Later batches, date corrections, clearing the delivery, and cases
+ * already past Shipped (Completed, Suspended …) leave the status alone. Returns the new status, or null when it stays.
  */
-export function progressAfterDelivery(previousBatch: number | null | undefined, nextBatch: number | null | undefined, currentProgress: string) {
-  if (previousBatch || !nextBatch) return null
+export function progressAfterDelivery(previous: DeliveryState | null | undefined, next: DeliveryState, currentProgress: string) {
+  if (hasDelivery(previous) || !hasDelivery(next)) return null
   return (PRE_DELIVERY_PROGRESS as readonly string[]).includes(currentProgress) ? DELIVERED_PROGRESS : null
 }
 

@@ -112,15 +112,23 @@ test('update payload accepts one field at a time', () => {
 
 test('the first delivery moves a pre-delivery order to Delivered; later batches leave it alone', async () => {
   const { progressAfterDelivery } = await import('./production')
-  for (const progress of ['Approved', 'In Production', 'Produced', 'Shipped']) assert.equal(progressAfterDelivery(null, 1, progress), 'Delivered')
+  const none = { deliveredBatch: null, batchDeliveredOn: null }
+  const batch = (deliveredBatch: number, batchDeliveredOn: string | null = '2026-12-12') => ({ deliveredBatch, batchDeliveredOn })
+  for (const progress of ['Approved', 'In Production', 'Produced', 'Shipped']) assert.equal(progressAfterDelivery(undefined, batch(1), progress), 'Delivered')
+  assert.equal(progressAfterDelivery(none, batch(1), 'Shipped'), 'Delivered')
   // Older cases recorded straight at a later batch still count as their first delivery.
-  assert.equal(progressAfterDelivery(null, 2, 'Shipped'), 'Delivered')
-  // 1-10 → 11-20 and so on do not touch the status.
-  assert.equal(progressAfterDelivery(1, 2, 'Delivered'), null)
-  assert.equal(progressAfterDelivery(1, 2, 'Shipped'), null)
+  assert.equal(progressAfterDelivery(none, batch(2), 'Shipped'), 'Delivered')
+  // Orders older than the tracker were pre-filled with 1-10 and no date: the first date is their first delivery.
+  assert.equal(progressAfterDelivery(batch(1, null), batch(1), 'Shipped'), 'Delivered')
+  // Saving only the total stages on such an order is not a delivery.
+  assert.equal(progressAfterDelivery(batch(1, null), batch(1, null), 'Shipped'), null)
+  // 1-10 → 11-20, and correcting a date, do not touch the status.
+  assert.equal(progressAfterDelivery(batch(1), batch(2), 'Delivered'), null)
+  assert.equal(progressAfterDelivery(batch(1), batch(2), 'Shipped'), null)
+  assert.equal(progressAfterDelivery(batch(1), batch(1, '2026-12-13'), 'Shipped'), null)
   // Clearing the delivery or staying at Not delivered does nothing.
-  assert.equal(progressAfterDelivery(1, null, 'Delivered'), null)
-  assert.equal(progressAfterDelivery(null, null, 'Shipped'), null)
+  assert.equal(progressAfterDelivery(batch(1), none, 'Delivered'), null)
+  assert.equal(progressAfterDelivery(none, none, 'Shipped'), null)
   // Statuses past Shipped, or held by a Superadmin, are kept.
-  for (const progress of ['Delivered', 'Completed', 'Suspended', 'Canceled', 'Lab Designing']) assert.equal(progressAfterDelivery(null, 1, progress), null)
+  for (const progress of ['Delivered', 'Completed', 'Suspended', 'Canceled', 'Lab Designing']) assert.equal(progressAfterDelivery(none, batch(1), progress), null)
 })

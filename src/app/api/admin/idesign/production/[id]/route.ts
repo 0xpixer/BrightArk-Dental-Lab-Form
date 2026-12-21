@@ -90,7 +90,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   await recordIDesignActivity({ caseId, eventType: 'production_updated', detail, ...sessionActor(session!) })
 
   // The first stages reaching the doctor marks the order Delivered on the order lists.
-  const nextProgress = progressAfterDelivery(current?.deliveredBatch, state.deliveredBatch, caseRow.latestProgress)
+  const nextProgress = progressAfterDelivery(current, state, caseRow.latestProgress)
   if (nextProgress) {
     await db.update(idesignCases).set({ latestProgress: nextProgress, updatedAt: now }).where(eq(idesignCases.id, caseId))
     if (caseRow.importedOrderId) {
