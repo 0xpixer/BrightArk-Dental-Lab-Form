@@ -2,6 +2,7 @@ import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { getUploadStoreToken } from '@/lib/uploads/storeToken'
+import { salesAssetUploadOptions } from '@/lib/salesAssets/storage'
 
 // This route only handles the TOKEN HANDSHAKE (tiny JSON payloads).
 // The actual file bytes travel directly from the browser to Vercel Blob
@@ -35,6 +36,8 @@ export async function POST(request: Request): Promise<NextResponse> {
             addRandomSuffix: false,
           }
         }
+        // Checked before the catch-all below, which would otherwise let any signed-in user write here.
+        if (pathname.startsWith('sales-assets/')) return salesAssetUploadOptions(session.user.role)
         if (pathname.startsWith('academy/')) {
           if (!['admin', 'superadmin'].includes(session.user.role)) {
             throw new Error('Only administrators can upload Academy media.')

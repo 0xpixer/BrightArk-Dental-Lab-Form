@@ -708,3 +708,78 @@ export const consultationNotices = pgTable('consultation_notices', {
 
 export type Consultant = typeof consultants.$inferSelect
 export type ConsultationBooking = typeof consultationBookings.$inferSelect
+
+/**
+ * Sales Assets: the internal library of decks, rate cards, trackers and guides for admins and sales
+ * (see src/lib/salesAssets). Sections hold optional groups; entries sit in a section, or in a group of it.
+ */
+export const salesAssetSections = pgTable('sales_asset_sections', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  position: integer('position').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+})
+
+export const salesAssetGroups = pgTable('sales_asset_groups', {
+  id: serial('id').primaryKey(),
+  sectionId: integer('section_id').references(() => salesAssetSections.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  /** One emoji shown before the title, as in the old Lark wiki. */
+  icon: text('icon'),
+  /** 'neutral' (grey box) or 'highlight' (orange box). */
+  tone: text('tone').default('neutral').notNull(),
+  position: integer('position').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  sectionIdx: index('sales_asset_groups_section_idx').on(table.sectionId, table.position),
+}))
+
+/** A file in Vercel Blob. Its url is never sent to the browser: files download through /api/sales-assets/files. */
+export interface SalesAssetFile {
+  pathname: string
+  url: string
+  name: string
+  size: number
+  contentType: string
+  access: 'private' | 'public'
+}
+
+export const salesAssetEntries = pgTable('sales_asset_entries', {
+  id: serial('id').primaryKey(),
+  sectionId: integer('section_id').references(() => salesAssetSections.id, { onDelete: 'cascade' }).notNull(),
+  groupId: integer('group_id').references(() => salesAssetGroups.id, { onDelete: 'cascade' }),
+  /** 'file', 'link' or 'doc' (rich text written in the editor). */
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  /** Short remark shown after the title, e.g. "Suggest sales to present with". */
+  note: text('note'),
+  linkUrl: text('link_url'),
+  file: jsonb('file').$type<SalesAssetFile>(),
+  bodyHtml: text('body_html'),
+  /** Optional second link or file, e.g. "No price version". */
+  secondaryLabel: text('secondary_label'),
+  secondaryUrl: text('secondary_url'),
+  secondaryFile: jsonb('secondary_file').$type<SalesAssetFile>(),
+  /** Null means every country. */
+  country: text('country'),
+  important: boolean('important').default(false).notNull(),
+  expired: boolean('expired').default(false).notNull(),
+  status: text('status').default('draft').notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
+  /** The "New" badge shows until this time. */
+  newUntil: timestamp('new_until', { withTimezone: true, mode: 'date' }),
+  position: integer('position').default(0).notNull(),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  sectionIdx: index('sales_asset_entries_section_idx').on(table.sectionId, table.position),
+  groupIdx: index('sales_asset_entries_group_idx').on(table.groupId),
+}))
+
+export type SalesAssetSection = typeof salesAssetSections.$inferSelect
+export type SalesAssetGroup = typeof salesAssetGroups.$inferSelect
+export type SalesAssetEntry = typeof salesAssetEntries.$inferSelect

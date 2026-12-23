@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BookOpen, CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, ExternalLink, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
+import { BookOpen, CalendarCheck, CalendarDays, CircleHelp, MessageCircleQuestion, BookOpenText, BookUser, Boxes, Box, CalendarClock, Factory, CircleDollarSign, Contact, CirclePlus, Database, DatabaseZap, ExternalLink, FolderOpen, FolderClosed, GalleryHorizontal, Globe2, Images, LayoutDashboard, LayoutGrid, List, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UserCircle, UserRoundCog, Users, UsersRound, Wallet, type IconNode } from 'lucide'
 import { formatAdminRole } from '@/lib/admin/roles'
 import { canViewCrm } from '@/lib/crm/crm'
+import { canViewSalesAssets } from '@/lib/salesAssets/salesAssets'
 import { useSidebarCollapse } from '@/hooks/useSidebarCollapse'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { AcademyNav } from '@/components/academy/AcademyNav'
@@ -97,6 +98,7 @@ export function AdminSidebar({ username, displayName: name, role, isConsultant =
         {/* Finance goes with Dental Lab Orders: roles without that module (e.g. treatment designers) do not see it. */}
         {seesDental && <NavLink href="/admin/finance" label="Finance" icon={Wallet} hoverIcon={CircleDollarSign} active={pathname.startsWith('/admin/finance')} showLabels={showLabels} />}
         {canViewCrm(role) && <NavLink href="/admin/crm" label="Sales CRM" icon={Contact} hoverIcon={BookUser} active={pathname.startsWith('/admin/crm')} showLabels={showLabels} />}
+        {canViewSalesAssets(role) && <NavLink href="/admin/sales-assets" label="Sales Assets" icon={FolderClosed} hoverIcon={FolderOpen} active={pathname.startsWith('/admin/sales-assets')} showLabels={showLabels} />}
       </SidebarGroup>
       <SidebarGroup label="Learning & Support" collapsed={collapsed}>
         <AcademyNav basePath="/admin/academy" pathname={pathname} collapsed={collapsed} />
