@@ -165,7 +165,15 @@ test('accepts legacy year-first timestamps and blank patient names for non-align
 })
 
 test('reports unsupported currencies instead of silently clearing them', () => {
-  const parsed = parseIDesignImportSheet([header, sourceRow({ 9: 'USD' })])
+  const parsed = parseIDesignImportSheet([header, sourceRow({ 9: 'EUR' })])
   assert.equal(parsed.rows.length, 0)
   assert.match(parsed.issues[0].message, /Currency - Original Price/)
+})
+
+test('accepts USD and VND', () => {
+  for (const currency of ['USD', 'VND']) {
+    const parsed = parseIDesignImportSheet([header, sourceRow({ 9: currency })])
+    assert.deepEqual(parsed.issues, [])
+    assert.equal(parsed.rows[0].data.originalCurrency, currency)
+  }
 })

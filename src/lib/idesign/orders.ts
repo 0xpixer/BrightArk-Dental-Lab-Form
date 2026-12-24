@@ -24,7 +24,7 @@ export const IDESIGN_PROGRESS_OPTIONS = [
 export const IDESIGN_CLOSED_PROGRESS = ['Completed', 'Canceled'] as const
 /** Free records are Paid with a 100% discount, so their total is 0. */
 export const IDESIGN_PAYMENT_STATUSES = ['Invoice not issue', 'Unpaid', 'Paid'] as const
-export const IDESIGN_CURRENCIES = ['IDR', 'SGD', 'THB'] as const
+export const IDESIGN_CURRENCIES = ['IDR', 'SGD', 'THB', 'USD', 'VND'] as const
 export const IDESIGN_SALES_COUNTRY: Record<string, (typeof IDESIGN_COUNTRIES)[number]> = {
   'Anisa Arifarahma': 'Indonesia',
   Ade: 'Indonesia',
