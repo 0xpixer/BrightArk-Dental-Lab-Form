@@ -1,6 +1,10 @@
-import type { CrmField, MoneyTotal } from '@/lib/crm/crm'
+import type { CrmField, CrmPayment, MoneyTotal } from '@/lib/crm/crm'
 
-export interface CrmStats { activeCases: number; lastOrderDate: string | null; unpaid: MoneyTotal[] }
+export interface CrmStats { totalOrders: number; activeCases: number; payment: CrmPayment; lastOrderDate: string | null; unpaid: MoneyTotal[] }
+
+export interface CrmWeekly { weekStart: string; body: string; authorName: string | null; updatedAt: string }
+
+export interface CrmWeekSummary { salesId: number; name: string; total: number; written: number }
 
 export interface CrmRow {
   id: number
@@ -28,7 +32,9 @@ export interface CrmRow {
   contractUploadedAt: string | null
   status: string
   source: string
-  nextFollowUp: string | null
+  isBig: boolean
+  /** The chosen week's update, or the latest one when no week is chosen. */
+  weekly: CrmWeekly | null
   notes: string | null
   tags: string[]
   createdAt: string
@@ -43,38 +49,29 @@ export interface CrmOptions { statuses: string[]; countries: string[]; owners: C
 
 export interface CrmViewer { userId: number; role: string; canChooseOwner: boolean }
 
-export type CrmValue = string | string[] | number | null | { namePrefix: string; lastName: string; firstName: string | null }
+export type CrmValue = string | string[] | number | boolean | null | { namePrefix: string; lastName: string; firstName: string | null }
 
-export type CrmFieldKind = 'text' | 'email' | 'tel' | 'country' | 'city' | 'status' | 'date' | 'tags' | 'textarea' | 'owner' | 'accountType' | 'specialty' | 'name'
+export type CrmFieldKind = 'text' | 'email' | 'tel' | 'country' | 'city' | 'status' | 'tags' | 'textarea' | 'owner' | 'accountType' | 'specialty' | 'name'
 
-export interface CrmFieldDef { key: CrmField; label: string; kind: CrmFieldKind; width: string; placeholder?: string }
+export interface CrmFieldDef { key: CrmField; label: string; kind: CrmFieldKind; placeholder?: string }
 
 export const CRM_FIELD_DEFS: CrmFieldDef[] = [
-  { key: 'fullName', label: 'Doctor', kind: 'name', width: 'w-64' },
-  { key: 'status', label: 'Status', kind: 'status', width: 'w-32' },
-  { key: 'nextFollowUp', label: 'Next follow-up', kind: 'date', width: 'w-36' },
-  { key: 'email', label: 'Email', kind: 'email', width: 'w-56', placeholder: 'name@clinic.com' },
-  { key: 'phone', label: 'Phone', kind: 'tel', width: 'w-36', placeholder: '+62…' },
-  { key: 'clinicName', label: 'Clinic', kind: 'text', width: 'w-44', placeholder: 'Clinic name' },
-  { key: 'country', label: 'Country', kind: 'country', width: 'w-36' },
-  { key: 'city', label: 'City', kind: 'city', width: 'w-32', placeholder: 'City' },
-  { key: 'address', label: 'Address', kind: 'textarea', width: 'w-56', placeholder: 'Street, building…' },
-  { key: 'specialty', label: 'Specialty', kind: 'specialty', width: 'w-44' },
-  { key: 'accountType', label: 'Tag', kind: 'accountType', width: 'w-32' },
-  { key: 'notes', label: 'Notes', kind: 'textarea', width: 'w-64', placeholder: 'Notes' },
+  { key: 'fullName', label: 'Doctor', kind: 'name' },
+  { key: 'accountType', label: 'Tag', kind: 'accountType' },
+  { key: 'status', label: 'Status', kind: 'status' },
+  { key: 'email', label: 'Email', kind: 'email', placeholder: 'name@clinic.com' },
+  { key: 'phone', label: 'Phone', kind: 'tel', placeholder: '+62…' },
+  { key: 'clinicName', label: 'Clinic', kind: 'text', placeholder: 'Clinic name' },
+  { key: 'country', label: 'Country', kind: 'country' },
+  { key: 'city', label: 'City', kind: 'city', placeholder: 'City' },
+  { key: 'address', label: 'Address', kind: 'textarea', placeholder: 'Street, building…' },
+  { key: 'specialty', label: 'Specialty', kind: 'specialty' },
+  { key: 'notes', label: 'Notes', kind: 'textarea', placeholder: 'Notes' },
 ]
 
-/** Columns shown before the read-only Orders column in the table. */
-export const CRM_LEAD_FIELDS = new Set(['fullName', 'status', 'nextFollowUp', 'salesId'])
+export const CRM_OWNER_FIELD: CrmFieldDef = { key: 'salesId', label: 'Sales rep', kind: 'owner' }
 
-export const CRM_OWNER_FIELD: CrmFieldDef = { key: 'salesId', label: 'Sales rep', kind: 'owner', width: 'w-40' }
-
-export const CRM_INPUT_CLASS = 'h-8 w-full min-w-0 rounded-card border border-border bg-surface px-2 text-xs text-text outline-none focus:border-text focus:ring-2 focus:ring-text/10'
 export const CRM_FIELD_INPUT_CLASS = 'h-11 w-full min-w-0 rounded-card border border-border bg-surface px-3 text-base text-text md:text-sm outline-none focus:border-text focus:ring-2 focus:ring-text/10 md:h-10'
-
-export function localToday() {
-  return new Date().toLocaleDateString('en-CA')
-}
 
 export function formatCrmDate(value: string | null) {
   if (!value) return ''

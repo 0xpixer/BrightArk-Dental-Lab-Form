@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, crmDoctors, salesDoctorAssignments } from '@/lib/db/schema'
-import { canChooseCrmOwner, crmFieldAccess, crmNameUpdate, crmPatchSchema, lockedFieldsInPatch } from '@/lib/crm/crm'
+import { canChooseCrmOwner, crmChangeLines, crmFieldAccess, crmNameUpdate, crmPatchSchema, lockedFieldsInPatch } from '@/lib/crm/crm'
 import { linkCrmByEmailQuery } from '@/lib/crm/queries'
 import { setDoctorSales } from '@/lib/relationships/server'
-import { firstIssue, getCrmDoctor, isUniqueViolation, requireCrmAccess, resolveCrmOwner, serializeCrmRows } from '@/lib/crm/server'
+import { firstIssue, getCrmDoctor, isUniqueViolation, logCrmChanges, requireCrmAccess, resolveCrmOwner, serializeCrmRows } from '@/lib/crm/server'
 
 const FIELD_LABELS: Record<string, string> = {
   fullName: 'Name', namePrefix: 'Name', firstName: 'Name', lastName: 'Name', email: 'Email', clinicName: 'Clinic', address: 'Address', salesId: 'Sales rep',
@@ -74,6 +74,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 
   const updated = await getCrmDoctor(access, id)
+  await logCrmChanges(id, access.userId, crmChangeLines(row, updated ?? row, patch))
   if (!updated) return NextResponse.json({ row: null })
   const [serialized] = await serializeCrmRows([updated], access)
   return NextResponse.json({ row: serialized })

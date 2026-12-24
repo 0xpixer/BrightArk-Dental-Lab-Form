@@ -1,16 +1,17 @@
-import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { getDb } from '@/lib/db/client'
-import { adminUsers, crmDoctors, idesignOrders, orders } from '@/lib/db/schema'
+import { adminUsers, crmActivities, crmDoctors, crmWeeklyUpdates, idesignOrders, orders } from '@/lib/db/schema'
 import { importedOrderRecordsOnly } from '@/lib/idesign/importedCases'
 import { getSalesScopeIds } from '@/lib/sales/access'
 import { requireSession } from '@/lib/admin/session'
 import { IDESIGN_CLOSED_PROGRESS } from '@/lib/idesign/orders'
 import { ORDER_TERMINAL_STATUSES } from '@/lib/orderStatus'
-import { displayFinanceTotal } from '@/lib/finance/calc'
+import { displayFinanceTotal, isFinanceOverdue } from '@/lib/finance/calc'
 import { financeVisibleCondition } from '@/lib/finance/server'
-import { buildCrmAccess, canViewCrm, crmFieldAccess, crmTagDiscount, sumByCurrency, type CrmAccess, type MoneyTotal } from './crm'
-import { crmScopeSql } from './queries'
+import { buildCrmAccess, canViewCrm, crmFieldAccess, crmPaymentState, crmTagDiscount, sumByCurrency, type CrmAccess, type CrmPayment, type MoneyTotal } from './crm'
+import { crmHasWeeklySql, crmOrderSql, crmScopeSql, crmTouchedInWeekSql, crmWeekSummaryQuery } from './queries'
+import { crmToday, crmWeekStart } from './weeks'
 import { groupCrmDuplicates } from './duplicates'
 export { syncCrm } from './hooks'
 
@@ -58,7 +59,7 @@ const selection = {
   contractUploadedAt: crmDoctors.contractUploadedAt,
   status: crmDoctors.status,
   source: crmDoctors.source,
-  nextFollowUp: crmDoctors.nextFollowUp,
+  isBig: crmDoctors.isBig,
   notes: crmDoctors.notes,
   tags: crmDoctors.tags,
   createdAt: crmDoctors.createdAt,
@@ -76,8 +77,10 @@ export interface CrmListFilters {
   status?: string
   country?: string
   salesId?: number
-  followUp?: string
-  today: string
+  /** Monday of the week to show: doctors updated in that week. */
+  week?: string
+  /** With / without a weekly update for `week` (this week when no week is chosen). */
+  weekly?: string
 }
 
 export const CRM_LIST_LIMIT = 500
@@ -95,13 +98,14 @@ export async function listCrmDoctors(access: CrmAccess, filters: CrmListFilters)
   if (filters.status) conditions.push(eq(crmDoctors.status, filters.status))
   if (filters.country) conditions.push(sql`${selection.country} = ${filters.country}`)
   if (filters.salesId) conditions.push(eq(crmDoctors.salesId, filters.salesId))
-  if (filters.followUp === 'due') conditions.push(sql`${crmDoctors.nextFollowUp} <= ${filters.today}::date`)
-  if (filters.followUp === 'overdue') conditions.push(sql`${crmDoctors.nextFollowUp} < ${filters.today}::date`)
-  if (filters.followUp === 'week') conditions.push(sql`${crmDoctors.nextFollowUp} BETWEEN ${filters.today}::date AND ${filters.today}::date + 7`)
-  if (filters.followUp === 'none') conditions.push(isNull(crmDoctors.nextFollowUp))
+  if (filters.week) conditions.push(crmTouchedInWeekSql(filters.week))
+  if (filters.weekly) {
+    const written = crmHasWeeklySql(filters.week ?? crmWeekStart())
+    conditions.push(filters.weekly === 'written' ? written : sql`NOT ${written}`)
+  }
 
   const rows = await baseQuery().where(and(...conditions))
-    .orderBy(sql`${crmDoctors.nextFollowUp} ASC NULLS LAST`, asc(sql`lower(${selection.fullName})`), asc(crmDoctors.id))
+    .orderBy(crmOrderSql)
     .limit(CRM_LIST_LIMIT + 1)
   return { rows: rows.slice(0, CRM_LIST_LIMIT), truncated: rows.length > CRM_LIST_LIMIT }
 }
@@ -130,7 +134,9 @@ export async function getCrmOwnerOptions(access: CrmAccess) {
   return rows.map((row) => ({ id: row.id, name: row.fullName || row.username }))
 }
 
-export interface CrmDoctorStats { activeCases: number; lastOrderDate: string | null; unpaid: MoneyTotal[] }
+export interface CrmDoctorStats { totalOrders: number; activeCases: number; payment: CrmPayment; lastOrderDate: string | null; unpaid: MoneyTotal[] }
+
+const emptyStats = (): CrmDoctorStats => ({ totalOrders: 0, activeCases: 0, lastOrderDate: null, unpaid: [], payment: crmPaymentState([]) })
 
 /** Order stats for linked doctors, from Dental Lab orders and iDesign (clear aligner) orders. */
 export async function getCrmDoctorStats(doctorIds: number[]): Promise<Map<number, CrmDoctorStats>> {
@@ -138,55 +144,67 @@ export async function getCrmDoctorStats(doctorIds: number[]): Promise<Map<number
   const stats = new Map<number, CrmDoctorStats>()
   if (idsToLoad.length === 0) return stats
   const db = getDb()
-  const [lab, aligner, unpaid] = await Promise.all([
+  const [lab, aligner, finance] = await Promise.all([
     db.select({
       doctorId: orders.submittedBy,
+      total: sql<number>`count(*)`.mapWith(Number),
       active: sql<number>`count(*) FILTER (WHERE ${orders.status} NOT IN (${sql.join(ORDER_TERMINAL_STATUSES.map((status) => sql`${status}`), sql`, `)}))`.mapWith(Number),
       last: sql<string | null>`to_char(max(${orders.createdAt}) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
     }).from(orders).where(inArray(orders.submittedBy, idsToLoad)).groupBy(orders.submittedBy),
     // Auto-created Finance rows mirror orders already counted elsewhere, so only imported records count here.
     db.select({
       doctorId: idesignOrders.doctorAccountId,
+      total: sql<number>`count(*)`.mapWith(Number),
       active: sql<number>`count(*) FILTER (WHERE ${idesignOrders.latestProgress} NOT IN (${sql.join(IDESIGN_CLOSED_PROGRESS.map((status) => sql`${status}`), sql`, `)}))`.mapWith(Number),
       last: sql<string | null>`to_char(max(coalesce(${idesignOrders.sourceCreatedOn}, (${idesignOrders.createdAt} AT TIME ZONE 'UTC')::date)), 'YYYY-MM-DD')`,
     }).from(idesignOrders).where(and(inArray(idesignOrders.doctorAccountId, idsToLoad), importedOrderRecordsOnly)).groupBy(idesignOrders.doctorAccountId),
     db.select({
       doctorId: idesignOrders.doctorAccountId,
+      paymentStatus: idesignOrders.paymentStatus,
+      invoiceDate: idesignOrders.invoiceDate,
+      dueDate: idesignOrders.dueDate,
       originalPrice: idesignOrders.originalPrice,
       discount: idesignOrders.discount,
       totalAmount: idesignOrders.totalAmount,
       currency: sql<string | null>`coalesce(${idesignOrders.originalCurrency}, ${idesignOrders.paymentCurrency})`,
-    }).from(idesignOrders).where(and(inArray(idesignOrders.doctorAccountId, idsToLoad), eq(idesignOrders.paymentStatus, 'Unpaid'), financeVisibleCondition())),
+    }).from(idesignOrders).where(and(inArray(idesignOrders.doctorAccountId, idsToLoad), financeVisibleCondition())),
   ])
   const entry = (id: number) => {
     let value = stats.get(id)
-    if (!value) stats.set(id, value = { activeCases: 0, lastOrderDate: null, unpaid: [] })
+    if (!value) stats.set(id, value = emptyStats())
     return value
   }
   for (const row of [...lab, ...aligner]) {
     if (!row.doctorId) continue
     const value = entry(row.doctorId)
+    value.totalOrders += row.total
     value.activeCases += row.active
     if (row.last && (!value.lastOrderDate || row.last > value.lastOrderDate)) value.lastOrderDate = row.last
   }
-  const unpaidByDoctor = new Map<number, { currency: string | null; amount: number | null }[]>()
-  for (const row of unpaid) {
+  const today = crmToday()
+  const financeByDoctor = new Map<number, typeof finance>()
+  for (const row of finance) {
     if (!row.doctorId) continue
-    const list = unpaidByDoctor.get(row.doctorId) ?? []
-    list.push({ currency: row.currency, amount: displayFinanceTotal(row) })
-    unpaidByDoctor.set(row.doctorId, list)
+    const list = financeByDoctor.get(row.doctorId) ?? []
+    list.push(row)
+    financeByDoctor.set(row.doctorId, list)
   }
-  for (const [doctorId, list] of unpaidByDoctor) entry(doctorId).unpaid = sumByCurrency(list)
+  for (const [doctorId, list] of financeByDoctor) {
+    const value = entry(doctorId)
+    value.payment = crmPaymentState(list.map((row) => ({ paymentStatus: row.paymentStatus, overdue: isFinanceOverdue(row, today) })))
+    value.unpaid = sumByCurrency(list.filter((row) => row.paymentStatus === 'Unpaid').map((row) => ({ currency: row.currency, amount: displayFinanceTotal(row) })))
+  }
   return stats
 }
 
 /** Shape sent to the browser; stats only for doctors the record's owner is assigned to (or for Superadmin). */
-export function serializeCrmRow(row: CrmRow, access: CrmAccess, stats: Map<number, CrmDoctorStats>) {
+export function serializeCrmRow(row: CrmRow, access: CrmAccess, stats: Map<number, CrmDoctorStats>, weekly: CrmWeeklyUpdate | null) {
   const showStats = Boolean(row.doctorAccountId) && (row.assigned || access.all)
   // The contract file is only reachable through the scoped /contract route, never by its raw URL.
   const { contractUrl, ...rest } = row
   return {
     ...rest,
+    weekly,
     hasContract: Boolean(contractUrl),
     discount: crmTagDiscount(row.accountType),
     contractUploadedAt: row.contractUploadedAt?.toISOString() ?? null,
@@ -194,13 +212,70 @@ export function serializeCrmRow(row: CrmRow, access: CrmAccess, stats: Map<numbe
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     fieldAccess: crmFieldAccess(row),
-    stats: showStats ? stats.get(row.doctorAccountId!) ?? { activeCases: 0, lastOrderDate: null, unpaid: [] } : null,
+    stats: showStats ? stats.get(row.doctorAccountId!) ?? emptyStats() : null,
   }
 }
 
-export async function serializeCrmRows(rows: CrmRow[], access: CrmAccess) {
-  const stats = await getCrmDoctorStats(rows.filter((row) => row.doctorAccountId && (row.assigned || access.all)).map((row) => row.doctorAccountId!))
-  return rows.map((row) => serializeCrmRow(row, access, stats))
+/** `week` picks the weekly update shown in the table; without it, each doctor's latest one. */
+export async function serializeCrmRows(rows: CrmRow[], access: CrmAccess, week?: string) {
+  const [stats, weekly] = await Promise.all([
+    getCrmDoctorStats(rows.filter((row) => row.doctorAccountId && (row.assigned || access.all)).map((row) => row.doctorAccountId!)),
+    getShownWeeklyUpdates(rows.map((row) => row.id), week),
+  ])
+  return rows.map((row) => serializeCrmRow(row, access, stats, weekly.get(row.id) ?? null))
+}
+
+export interface CrmWeeklyUpdate { weekStart: string; body: string; authorName: string | null; updatedAt: string }
+
+const weeklySelection = {
+  crmDoctorId: crmWeeklyUpdates.crmDoctorId,
+  weekStart: crmWeeklyUpdates.weekStart,
+  body: crmWeeklyUpdates.body,
+  updatedAt: crmWeeklyUpdates.updatedAt,
+  authorName: sql<string | null>`coalesce(nullif(${adminUsers.fullName}, ''), ${adminUsers.username})`,
+}
+
+function serializeWeekly(row: { weekStart: string; body: string; authorName: string | null; updatedAt: Date }): CrmWeeklyUpdate {
+  return { weekStart: row.weekStart, body: row.body, authorName: row.authorName, updatedAt: row.updatedAt.toISOString() }
+}
+
+async function getShownWeeklyUpdates(recordIds: number[], week?: string) {
+  if (recordIds.length === 0) return new Map<number, CrmWeeklyUpdate>()
+  const rows = await getDb().selectDistinctOn([crmWeeklyUpdates.crmDoctorId], weeklySelection)
+    .from(crmWeeklyUpdates).leftJoin(adminUsers, eq(adminUsers.id, crmWeeklyUpdates.authorId))
+    .where(and(inArray(crmWeeklyUpdates.crmDoctorId, recordIds), week ? eq(crmWeeklyUpdates.weekStart, week) : undefined))
+    .orderBy(crmWeeklyUpdates.crmDoctorId, desc(crmWeeklyUpdates.weekStart))
+  return new Map(rows.map((row) => [row.crmDoctorId, serializeWeekly(row)]))
+}
+
+/** Every weekly update of one record, newest week first. */
+export async function listCrmWeeklyUpdates(recordId: number) {
+  const rows = await getDb().select(weeklySelection).from(crmWeeklyUpdates)
+    .leftJoin(adminUsers, eq(adminUsers.id, crmWeeklyUpdates.authorId))
+    .where(eq(crmWeeklyUpdates.crmDoctorId, recordId)).orderBy(desc(crmWeeklyUpdates.weekStart)).limit(200)
+  return rows.map(serializeWeekly)
+}
+
+export interface CrmWeekSummary { salesId: number; name: string; total: number; written: number }
+
+export async function getCrmWeekSummary(access: CrmAccess, week: string) {
+  return (await getDb().execute(crmWeekSummaryQuery(access, week))).rows as unknown as CrmWeekSummary[]
+}
+
+/** Adds the edit to the record's activity history. */
+export async function logCrmChanges(recordId: number, authorId: number, lines: string[]) {
+  if (lines.length) await getDb().insert(crmActivities).values({ crmDoctorId: recordId, authorId, kind: 'change', body: lines.join('\n') })
+}
+
+/** Loads a record from a route's [id] param within the viewer's scope, or the error response. */
+export async function requireCrmRecord(params: { id: string }) {
+  const { access, error } = await requireCrmAccess()
+  if (error) return { error }
+  const id = Number(params.id)
+  if (!Number.isSafeInteger(id) || id <= 0) return { error: Response.json({ error: 'Invalid record' }, { status: 400 }) }
+  const row = await getCrmDoctor(access, id)
+  if (!row) return { error: Response.json({ error: 'Record not found' }, { status: 404 }) }
+  return { id, access, row, error: null }
 }
 
 export interface CrmEmailMatch { id: number; ownerName: string; fullName: string; sameOwner: boolean }

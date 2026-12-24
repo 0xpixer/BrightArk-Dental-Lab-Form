@@ -458,6 +458,10 @@ export const crmDoctors = pgTable('crm_doctors', {
   nextFollowUp: date('next_follow_up', { mode: 'string' }),
   notes: text('notes'),
   tags: jsonb('tags').$type<string[]>().default([]).notNull(),
+  /** BIG customer: sits next to the Tag (so Member / VIP terms stay) and tints the row red. */
+  isBig: boolean('is_big').default(false).notNull(),
+  /** Shared manual order of the CRM table; null = new, shown first. */
+  sortOrder: integer('sort_order'),
   createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
@@ -478,6 +482,20 @@ export const crmActivities = pgTable('crm_activities', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({
   doctorIdx: index('crm_activities_doctor_idx').on(table.crmDoctorId, table.createdAt),
+}))
+
+/** One progress note per doctor per week; week_start is the Monday. */
+export const crmWeeklyUpdates = pgTable('crm_weekly_updates', {
+  id: serial('id').primaryKey(),
+  crmDoctorId: integer('crm_doctor_id').references(() => crmDoctors.id, { onDelete: 'cascade' }).notNull(),
+  weekStart: date('week_start', { mode: 'string' }).notNull(),
+  body: text('body').notNull(),
+  authorId: integer('author_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  doctorWeekUnique: uniqueIndex('crm_weekly_updates_doctor_week_unique').on(table.crmDoctorId, table.weekStart),
+  weekIdx: index('crm_weekly_updates_week_idx').on(table.weekStart),
 }))
 
 export type Order = typeof orders.$inferSelect

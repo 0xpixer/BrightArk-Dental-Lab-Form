@@ -6,7 +6,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { sql, type SQL } from 'drizzle-orm'
 import { completeRegistrationQuery } from '../signup/store'
 import { buildCrmAccess } from './crm'
-import { crmScopeSql, insertAssignedCrmQuery, linkCrmByEmailQuery } from './queries'
+import { crmOrderSql, crmScopeSql, crmTouchedInWeekSql, crmWeekSummaryQuery, insertAssignedCrmQuery, linkCrmByEmailQuery, reorderCrmQuery } from './queries'
 import { onDoctorRegistered, onSalesAssignmentsChanged, syncCrm } from './hooks'
 import { setDoctorSales } from '../relationships/server'
 import { splitFullName, composeFullName } from '../personName'
@@ -242,7 +242,11 @@ test('moving a doctor to another sales rep moves the CRM record instead of dupli
     const dup = (await db.query<{ id: number }>("INSERT INTO crm_doctors (sales_id, doctor_account_id, full_name, status, source, notes, account_type, created_at, updated_at) VALUES ($1, $2, 'Dr Loke', 'contacted', 'registered', 'Asked for price list', 'OEM', now() - interval '1 day', now()) RETURNING id", [lj, doctor])).rows[0].id
     await db.query("INSERT INTO crm_activities (crm_doctor_id, kind, body) VALUES ($1, 'note', 'logged on the duplicate')", [dup])
 
+    await db.query("INSERT INTO crm_weekly_updates (crm_doctor_id, week_start, body) VALUES ($1, '2026-12-14', 'old note'), ($2, '2026-12-14', 'new note'), ($2, '2026-12-21', 'only on the duplicate')", [old, dup])
+
     await syncCrm([lj], run)
+    const weekly = (await db.query<{ week: string; body: string }>("SELECT week_start::text AS week, body FROM crm_weekly_updates WHERE crm_doctor_id = $1 ORDER BY 1", [old])).rows
+    assert.deepEqual(weekly, [{ week: '2026-12-14', body: 'old note\n\nnew note' }, { week: '2026-12-21', body: 'only on the duplicate' }])
     const rows = await rowsFor(doctor)
     assert.equal(rows.length, 1)
     assert.equal(rows[0].id, old)
@@ -299,4 +303,62 @@ test('migration 0042 splits existing names exactly like splitFullName and rename
   assert.deepEqual(crm.slice(0, 4).map((row) => row.account_type), ['Member', 'Regular', 'OEM', null])
   const sales = (await db.query<NameRow>('SELECT full_name, last_name FROM admin_users WHERE id = $1', [rep])).rows[0]
   assert.deepEqual(sales, { full_name: 'Germain Tan', last_name: null }, 'sales accounts are left alone')
+})
+
+test('weekly tracking: week filter, weekly counts and the shared drag order', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const migrations = new URL('../../../drizzle/', import.meta.url)
+  const files = (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort()
+  const cut = files.findIndex((name) => name.startsWith('0060_'))
+  for (const file of files.slice(0, cut)) await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+  const dialect = new PgDialect()
+  const run = async <T = Record<string, unknown>>(query: SQL) => {
+    const { sql: text, params } = dialect.sqlToQuery(query)
+    return (await db.query<T>(text, params)).rows
+  }
+  const [repA, repB] = (await db.query<{ id: number }>("INSERT INTO admin_users (username, role, password_hash) VALUES ('rep-a', 'sales', 'x'), ('rep-b', 'sales', 'x') RETURNING id")).rows.map((row) => row.id)
+  const add = async (name: string, salesId: number, updatedAt: string, extra: { status?: string; followUp?: string } = {}) => (await db.query<{ id: number }>(
+    'INSERT INTO crm_doctors (sales_id, full_name, status, next_follow_up, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5) RETURNING id', [salesId, name, extra.status ?? 'lead', extra.followUp ?? null, updatedAt])).rows[0].id
+  const names = async () => (await run<{ full_name: string }>(sql`SELECT full_name FROM crm_doctors ORDER BY ${crmOrderSql}`)).map((row) => row.full_name)
+
+  // Week of Mon 14 Dec 2026, Jakarta time: 13 Dec 17:00Z up to 20 Dec 17:00Z.
+  const b = await add('B', repA, '2026-12-13T17:00:00Z')
+  const a = await add('A', repA, '2026-12-13T16:59:00Z')
+  const c = await add('C', repB, '2026-12-20T16:59:00Z', { followUp: '2026-12-30' })
+  const d = await add('D', repB, '2026-12-20T17:00:00Z', { status: 'inactive' })
+  for (const file of files.slice(cut)) await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+
+  await t.test('the migration keeps the order the table had', async () => assert.deepEqual(await names(), ['C', 'A', 'B', 'D']))
+
+  await t.test('a week shows doctors edited, logged or updated in it, on team-time boundaries', async () => {
+    const inWeek = async (week: string) => (await run<{ id: number }>(sql`SELECT id FROM crm_doctors WHERE ${crmTouchedInWeekSql(week)} ORDER BY id`)).map((row) => row.id)
+    assert.deepEqual(await inWeek('2026-12-14'), [b, c])
+    assert.deepEqual(await inWeek('2026-12-21'), [d])
+    // D was also worked on in the earlier week, and A has that week's update written later.
+    await db.query("INSERT INTO crm_activities (crm_doctor_id, kind, body, created_at) VALUES ($1, 'change', 'Status: Lead → Trial', '2026-12-16T03:00:00Z')", [d])
+    await db.query("INSERT INTO crm_weekly_updates (crm_doctor_id, week_start, body) VALUES ($1, '2026-12-14', 'Sent price list')", [a])
+    assert.deepEqual(await inWeek('2026-12-14'), [b, a, c, d])
+  })
+
+  await t.test('weekly counts per rep leave out inactive doctors and respect the scope', async () => {
+    const all = await run(crmWeekSummaryQuery(buildCrmAccess(1, 'superadmin', [])!, '2026-12-14'))
+    assert.deepEqual(all, [{ salesId: repA, name: 'rep-a', total: 2, written: 1 }, { salesId: repB, name: 'rep-b', total: 1, written: 0 }])
+    assert.equal((await run(crmWeekSummaryQuery(buildCrmAccess(repB, 'sales', [repB])!, '2026-12-14'))).length, 1)
+  })
+
+  await t.test('dragging changes only the order, and new records start at the top', async () => {
+    const before = (await db.query<{ updated_at: Date }>('SELECT updated_at FROM crm_doctors ORDER BY id')).rows
+    await run(reorderCrmQuery(d, a, 'before'))
+    assert.deepEqual(await names(), ['C', 'D', 'A', 'B'])
+    await run(reorderCrmQuery(c, b, 'after'))
+    assert.deepEqual(await names(), ['D', 'A', 'B', 'C'])
+    await run(reorderCrmQuery(c, 999999, 'after'))
+    assert.deepEqual(await names(), ['D', 'A', 'B', 'C'], 'unknown anchor changes nothing')
+    assert.deepEqual((await db.query<{ updated_at: Date }>('SELECT updated_at FROM crm_doctors ORDER BY id')).rows, before)
+    await add('E', repA, '2026-12-22T00:00:00Z')
+    assert.deepEqual(await names(), ['E', 'D', 'A', 'B', 'C'])
+    await run(reorderCrmQuery(b, d, 'before'))
+    assert.deepEqual(await names(), ['E', 'B', 'D', 'A', 'C'])
+  })
 })

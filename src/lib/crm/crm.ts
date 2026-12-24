@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { crmWeekStart, isCrmWeekStart } from './weeks'
 import { composeFullName, NAME_PREFIXES, splitFullName } from '@/lib/personName'
 
 // Client-safe CRM rules (no database imports), shared by the API and the CRM table.
@@ -17,7 +18,7 @@ export const CRM_STATUS_STYLES: Record<CrmStatus, string> = {
 }
 export const CRM_SOURCES = ['registered', 'sales'] as const
 export const CRM_ACTIVITY_KINDS = ['note', 'call', 'email', 'meeting', 'visit'] as const
-export const CRM_FOLLOW_UP_FILTERS = ['due', 'overdue', 'week', 'none'] as const
+export const CRM_WEEKLY_FILTERS = ['written', 'missing'] as const
 
 export type CrmStatus = (typeof CRM_STATUSES)[number]
 export type CrmSource = (typeof CRM_SOURCES)[number]
@@ -81,7 +82,7 @@ export const CRM_SPECIALTIES = [
 
 export const CRM_NAME_FIELDS = ['namePrefix', 'firstName', 'lastName'] as const
 export const CRM_TEXT_FIELDS = ['fullName', ...CRM_NAME_FIELDS, 'email', 'phone', 'clinicName', 'country', 'city', 'address', 'notes'] as const
-export const CRM_FIELDS = [...CRM_TEXT_FIELDS, 'specialty', 'accountType', 'status', 'nextFollowUp', 'tags', 'salesId', 'avatarUrl', 'contractUrl', 'contractFileName'] as const
+export const CRM_FIELDS = [...CRM_TEXT_FIELDS, 'specialty', 'accountType', 'status', 'isBig', 'tags', 'salesId', 'avatarUrl', 'contractUrl', 'contractFileName'] as const
 export type CrmField = (typeof CRM_FIELDS)[number]
 
 /** Account-owned fields: shown from the doctor's account and locked in the CRM. */
@@ -100,7 +101,7 @@ export interface CrmFieldAccess {
  * Sync policy for a record.
  * - Linked to an account the owner is currently assigned to: name, email, clinic and address are
  *   read-only mirrors of the account (the doctor's profile owns them); phone, country and city are
- *   two-way (saved to both); CRM fields (status, follow-up, notes, tags, specialty) are CRM-only.
+ *   two-way (saved to both); CRM fields (status, BIG, notes, tags, specialty) are CRM-only.
  *   The sales rep is locked too: it follows the assignment managed in Accounts.
  * - Linked but not (or no longer) assigned: the CRM keeps its own copy; only the email is locked
  *   because it is the link key.
@@ -129,16 +130,6 @@ const optionalEmail = z.union([z.string(), z.null()]).optional().transform((valu
     return z.NEVER
   }
   return email
-})
-
-const optionalDate = z.union([z.string(), z.null()]).optional().transform((value, context) => {
-  const text = (value ?? '').trim()
-  if (!text) return null
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(`${text}T00:00:00Z`))) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Use a valid date' })
-    return z.NEVER
-  }
-  return text
 })
 
 /** Doctor photos must be our own Vercel Blob uploads under crm-avatars/. */
@@ -213,7 +204,7 @@ export const crmFieldSchemas = {
   accountType: optionalChoice(CRM_ACCOUNT_TYPES, 'Choose Regular, Member, VIP, OEM or Distributor'),
   notes: optionalText(5000),
   status: z.enum(CRM_STATUSES),
-  nextFollowUp: optionalDate,
+  isBig: z.boolean(),
   tags,
   salesId: z.coerce.number().int().positive(),
   avatarUrl,
@@ -227,6 +218,7 @@ export const crmCreateSchema = z.object({
   fullName: crmFieldSchemas.fullName.optional(),
   lastName: crmFieldSchemas.lastName.optional(),
   status: crmFieldSchemas.status.default('lead'),
+  isBig: crmFieldSchemas.isBig.default(false),
   salesId: crmFieldSchemas.salesId.optional(),
 }).transform((input, context) => {
   const legacy = !input.lastName && input.fullName ? splitFullName(input.fullName) : null
@@ -286,9 +278,46 @@ export function sumByCurrency(rows: { currency: string | null; amount: number | 
   return [...totals].map(([currency, amount]) => ({ currency, amount })).sort((a, b) => b.amount - a.amount)
 }
 
-export function followUpState(date: string | null, today: string) {
-  if (!date) return 'none' as const
-  if (date < today) return 'overdue' as const
-  if (date === today) return 'today' as const
-  return 'upcoming' as const
+/** A weekly update: one note per doctor per week, filed under the week's Monday. */
+export const crmWeeklySchema = z.object({
+  weekStart: z.string().refine(isCrmWeekStart, 'Choose a valid week')
+    .refine((week) => !isCrmWeekStart(week) || week <= crmWeekStart(), 'That week has not started yet'),
+  body: z.string().trim().min(1, 'Write the update first').max(5000),
+})
+
+export const crmReorderSchema = z.object({
+  id: z.number().int().positive(),
+  anchorId: z.number().int().positive(),
+  place: z.enum(['before', 'after']),
+}).refine((value) => value.id !== value.anchorId, 'Nothing to move')
+
+const CHANGE_LABELS: Partial<Record<CrmField, string>> = {
+  email: 'Email', phone: 'Phone', clinicName: 'Clinic', country: 'Country', city: 'City', address: 'Address',
+  specialty: 'Specialty', notes: 'Notes', tags: 'Labels', avatarUrl: 'Photo', contractUrl: 'Contract',
+}
+
+type ChangeRecord = { fullName: string | null; status: string; accountType: string | null; isBig: boolean; ownerName: string }
+
+/** Log lines for the activity history: what an edit changed, so weekly reviews can see the progress. */
+export function crmChangeLines(before: ChangeRecord & Record<string, unknown>, after: ChangeRecord, patch: CrmPatch) {
+  const lines: string[] = []
+  if (before.status !== after.status) lines.push(`Status: ${CRM_STATUS_LABELS[before.status as CrmStatus] ?? before.status} → ${CRM_STATUS_LABELS[after.status as CrmStatus] ?? after.status}`)
+  if (before.accountType !== after.accountType) lines.push(`Tag: ${before.accountType ?? 'none'} → ${after.accountType ?? 'none'}`)
+  if (before.isBig !== after.isBig) lines.push(after.isBig ? 'Marked as BIG' : 'BIG removed')
+  if (before.ownerName !== after.ownerName) lines.push(`Sales rep: ${before.ownerName} → ${after.ownerName}`)
+  if (before.fullName !== after.fullName) lines.push(`Name: ${before.fullName ?? ''} → ${after.fullName ?? ''}`)
+  for (const [field, label] of Object.entries(CHANGE_LABELS)) {
+    const value = patch[field as CrmField]
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(before[field] ?? null)) lines.push(`${label} ${value === null || value === '' ? 'removed' : 'updated'}`)
+  }
+  return lines
+}
+
+export interface CrmPayment { state: 'none' | 'not_invoiced' | 'paid' | 'unpaid'; unpaidCount: number; overdueCount: number }
+
+/** Payment state of a doctor from their Finance records. */
+export function crmPaymentState(records: { paymentStatus: string; overdue: boolean }[]): CrmPayment {
+  const unpaid = records.filter((record) => record.paymentStatus === 'Unpaid')
+  const state = unpaid.length ? 'unpaid' : records.some((record) => record.paymentStatus === 'Paid') ? 'paid' : records.length ? 'not_invoiced' : 'none'
+  return { state, unpaidCount: unpaid.length, overdueCount: unpaid.filter((record) => record.overdue).length }
 }

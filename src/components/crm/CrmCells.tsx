@@ -5,9 +5,9 @@ import { Lock, LockKeyhole, RefreshCw, RefreshCcw } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { CityInput, CountrySelect } from '@/components/ui/LocationInputs'
 import { DEFAULT_NAME_PREFIX, NAME_PREFIXES, splitFullName } from '@/lib/personName'
-import { CRM_ACCOUNT_TYPE_STYLES, CRM_ACCOUNT_TYPES, CRM_SPECIALTIES, CRM_STATUS_LABELS, CRM_STATUS_STYLES, followUpState, type CrmAccountType, type CrmStatus } from '@/lib/crm/crm'
+import { CRM_ACCOUNT_TYPE_STYLES, CRM_ACCOUNT_TYPES, CRM_SPECIALTIES, CRM_STATUS_LABELS, CRM_STATUS_STYLES, type CrmAccountType, type CrmStatus } from '@/lib/crm/crm'
 import {
-  CRM_FIELD_INPUT_CLASS, CRM_INPUT_CLASS, formatCrmDate, formatMoney, localToday,
+  CRM_FIELD_INPUT_CLASS, formatCrmDate, formatMoney,
   type CrmFieldDef, type CrmOwnerOption, type CrmRow, type CrmStats, type CrmValue,
 } from './crmTypes'
 
@@ -17,12 +17,6 @@ export const CrmApiBase = createContext('/api/crm/doctors')
 export function StatusBadge({ status }: { status: string }) {
   const style = CRM_STATUS_STYLES[status as CrmStatus] ?? 'border-border bg-bg text-text-muted'
   return <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${style}`}>{CRM_STATUS_LABELS[status as CrmStatus] ?? status}</span>
-}
-
-/** Discount that comes with the Tag: Regular 0%, Member 30%, VIP 40% off. */
-export function DiscountText({ discount }: { discount: number | null }) {
-  if (discount === null) return <span className="text-xs text-text-muted">—</span>
-  return <span className={`whitespace-nowrap text-sm ${discount > 0 ? 'font-semibold text-green-700' : 'text-text-muted'}`}>{discount}% off</span>
 }
 
 export function AccountTypeBadge({ type }: { type: string }) {
@@ -52,11 +46,23 @@ export function SpecialtySelect(props: { value: string; onPick: (value: string) 
   return <ChoiceSelect {...props} options={CRM_SPECIALTIES} label="Specialty" />
 }
 
-export function FollowUpBadge({ date }: { date: string | null }) {
-  const state = followUpState(date, localToday())
-  if (state === 'none') return <span className="text-text-muted">—</span>
-  const style = state === 'overdue' ? 'text-red-700 font-semibold' : state === 'today' ? 'text-primary font-semibold' : 'text-text'
-  return <span className={`whitespace-nowrap ${style}`}>{formatCrmDate(date)}{state === 'overdue' ? ' · overdue' : state === 'today' ? ' · today' : ''}</span>
+export function BigBadge() {
+  return <span className="inline-flex whitespace-nowrap rounded-full border border-red-300 bg-red-600 px-2.5 py-0.5 text-xs font-bold text-white">BIG</span>
+}
+
+/** Marks a BIG customer: the row turns light red. Kept apart from the Tag so Member / VIP terms stay. */
+export function BigToggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className={`flex h-11 cursor-pointer items-center gap-2 rounded-card border px-3 text-sm md:h-10 ${checked ? 'border-red-300 bg-red-50 font-semibold text-red-800' : 'border-border bg-surface text-text hover:bg-bg'}`}>
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="h-4 w-4 accent-red-600" />BIG
+    </label>
+  )
+}
+
+/** The Tag plus the BIG mark. */
+export function TagBadges({ row }: { row: Pick<CrmRow, 'accountType' | 'isBig'> }) {
+  if (!row.accountType && !row.isBig) return <span className="text-text-muted">—</span>
+  return <span className="flex flex-wrap items-center gap-1">{row.isBig && <BigBadge />}{row.accountType && <AccountTypeBadge type={row.accountType} />}</span>
 }
 
 export function TagChips({ tags }: { tags: string[] }) {
@@ -64,24 +70,37 @@ export function TagChips({ tags }: { tags: string[] }) {
   return <span className="flex flex-wrap gap-1">{tags.map((tag) => <span key={tag} className="rounded bg-bg px-1.5 py-0.5 text-[11px] font-medium text-text">{tag}</span>)}</span>
 }
 
-export function OrdersSummary({ row, compact = false }: { row: CrmRow; compact?: boolean }) {
-  if (!row.doctorAccountId) return <span className="text-xs text-text-muted">No account yet</span>
+export function OrdersSummary({ row }: { row: CrmRow }) {
+  if (!row.doctorAccountId) return <span className="text-xs text-text-muted" title="Orders appear once a doctor registers with this email">After registration</span>
   if (!row.stats) return <span className="text-xs text-text-muted">Not assigned to this rep</span>
   const stats: CrmStats = row.stats
+  if (stats.totalOrders === 0) return <span className="text-xs text-text-muted">No orders yet</span>
   return (
-    <div className={`text-xs ${compact ? 'flex flex-wrap gap-x-3 gap-y-0.5' : 'space-y-0.5'}`}>
-      <p className="whitespace-nowrap text-text"><span className="font-semibold">{stats.activeCases}</span> active {stats.activeCases === 1 ? 'case' : 'cases'}</p>
-      <p className="whitespace-nowrap text-text-muted">{stats.lastOrderDate ? `Last order ${formatCrmDate(stats.lastOrderDate)}` : 'No orders yet'}</p>
-      {stats.unpaid.length > 0 && <p className="whitespace-nowrap font-semibold text-amber-700">Unpaid {stats.unpaid.map(formatMoney).join(' · ')}</p>}
+    <div className="space-y-0.5 text-xs">
+      <p className="whitespace-nowrap text-text"><span className="text-sm font-semibold">{stats.totalOrders}</span> {stats.totalOrders === 1 ? 'order' : 'orders'}{stats.activeCases > 0 && <span className="text-text-muted"> · {stats.activeCases} active</span>}</p>
+      {stats.lastOrderDate && <p className="whitespace-nowrap text-text-muted">Last {formatCrmDate(stats.lastOrderDate)}</p>}
     </div>
   )
 }
 
-export function SourceBadge({ row }: { row: CrmRow }) {
-  if (row.doctorAccountId) {
-    return <span className="inline-flex whitespace-nowrap rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-800" title={row.source === 'sales' ? 'Added by sales, then linked to the doctor’s account by email' : 'Registered doctor assigned to this rep'}>{row.source === 'sales' ? 'Linked account' : 'Registered'}</span>
-  }
-  return <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-medium text-text-muted" title="Added by sales; links automatically when this email registers">Added by sales</span>
+/** How many of the doctor's Finance records are unpaid, with the amount owed. */
+export function PaymentSummary({ row }: { row: CrmRow }) {
+  const payment = row.stats?.payment
+  if (!row.stats || !payment || payment.state === 'none') return <span className="text-xs text-text-muted">—</span>
+  if (payment.state === 'paid') return <span className="whitespace-nowrap text-xs font-medium text-green-700">All paid</span>
+  if (payment.state === 'not_invoiced') return <span className="whitespace-nowrap text-xs text-text-muted">No invoice</span>
+  return (
+    <div className="space-y-0.5 text-xs">
+      <p className="whitespace-nowrap font-semibold text-amber-700"><span className="text-sm">{payment.unpaidCount}</span> unpaid{payment.overdueCount > 0 && <span className="text-red-700"> · {payment.overdueCount} overdue</span>}</p>
+      {row.stats.unpaid.map((total) => <p key={total.currency} className="whitespace-nowrap text-text-muted">{formatMoney(total)}</p>)}
+    </div>
+  )
+}
+
+export function AccountBadge({ row }: { row: Pick<CrmRow, 'doctorAccountId'> }) {
+  return row.doctorAccountId
+    ? <span className="inline-flex whitespace-nowrap rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-800">Registered</span>
+    : <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-medium text-text-muted" title="Links automatically when a doctor registers with this email">Unregistered</span>
 }
 
 export interface EmailCheck {
@@ -134,7 +153,6 @@ function displayValue(def: CrmFieldDef, row: CrmRow, owners: CrmOwnerOption[]): 
   const value = row[def.key as keyof CrmRow]
   switch (def.kind) {
     case 'status': return <StatusBadge status={row.status} />
-    case 'date': return row.nextFollowUp ? <FollowUpBadge date={row.nextFollowUp} /> : null
     case 'tags': return row.tags.length ? <TagChips tags={row.tags} /> : null
     case 'accountType': return row.accountType ? <AccountTypeBadge type={row.accountType} /> : null
     case 'owner': return owners.find((owner) => owner.id === row.salesId)?.name ?? row.ownerName
@@ -170,13 +188,12 @@ function fromDraft(def: CrmFieldDef, draft: string): CrmValue {
  * Click-to-edit value. Saves on Enter/blur (selects save on change), Esc cancels.
  * The parent applies the change optimistically and rolls back if the API rejects it.
  */
-export function EditableValue({ def, row, owners, lock, writeThrough, variant, onSave }: {
+export function EditableValue({ def, row, owners, lock, writeThrough, onSave }: {
   def: CrmFieldDef
   row: CrmRow
   owners: CrmOwnerOption[]
   lock: string | null
   writeThrough: boolean
-  variant: 'cell' | 'field'
   onSave: (value: CrmValue) => void
 }) {
   const [editing, setEditing] = useState(false)
@@ -187,7 +204,7 @@ export function EditableValue({ def, row, owners, lock, writeThrough, variant, o
     if (editing) container.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
   }, [editing])
   const emailCheck = useEmailCheck(draft, row.salesId, row.id, editing && def.kind === 'email' && draft.trim().toLowerCase() !== (row.email ?? '').toLowerCase())
-  const inputClass = variant === 'cell' ? CRM_INPUT_CLASS : CRM_FIELD_INPUT_CLASS
+  const inputClass = CRM_FIELD_INPUT_CLASS
 
   function start() {
     if (lock) return
@@ -243,7 +260,7 @@ export function EditableValue({ def, row, owners, lock, writeThrough, variant, o
     } else if (def.kind === 'textarea') {
       input = <textarea {...common} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => commit()} rows={3} placeholder={def.placeholder} className={`${inputClass} h-auto py-1.5`} />
     } else {
-      const type = def.kind === 'date' ? 'date' : def.kind === 'email' ? 'email' : def.kind === 'tel' ? 'tel' : 'text'
+      const type = def.kind === 'email' ? 'email' : def.kind === 'tel' ? 'tel' : 'text'
       input = <input {...common} type={type} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => commit()} placeholder={def.placeholder} className={inputClass} />
     }
     return <div ref={container} className="space-y-1">{input}{def.kind === 'email' && <EmailHints check={emailCheck} />}</div>
@@ -256,9 +273,9 @@ export function EditableValue({ def, row, owners, lock, writeThrough, variant, o
       onClick={start}
       title={lock ?? (writeThrough ? 'Also updates the doctor’s account' : `Edit ${def.label.toLowerCase()}`)}
       aria-label={lock ? `${def.label}: ${lock}` : `Edit ${def.label}`}
-      className={`group flex w-full min-w-0 items-start gap-1 rounded-card text-left text-sm ${variant === 'cell' ? 'min-h-8 px-1.5 py-1' : 'min-h-11 border border-border px-3 py-2.5 md:min-h-10'} ${lock ? 'cursor-default text-text' : 'text-text hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text/10'}`}
+      className={`group flex w-full min-w-0 items-start gap-1 rounded-card min-h-11 border border-border bg-surface px-3 py-2.5 text-left text-sm md:min-h-10 ${lock ? 'cursor-default text-text' : 'text-text hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text/10'}`}
     >
-      <span className={`min-w-0 flex-1 ${def.kind === 'textarea' ? 'line-clamp-2 whitespace-pre-line break-words' : def.kind === 'tags' ? '' : 'truncate'}`}>{shown ?? <span className="text-text-muted/70 group-hover:text-text-muted">{lock ? '—' : 'Add'}</span>}</span>
+      <span className={`min-w-0 flex-1 ${def.kind === 'textarea' ? 'line-clamp-4 whitespace-pre-line break-words' : def.kind === 'tags' ? '' : 'truncate'}`}>{shown ?? <span className="text-text-muted/70 group-hover:text-text-muted">{lock ? '—' : 'Add'}</span>}</span>
       {lock && <span className="mt-0.5 shrink-0 text-text-muted"><MorphIcon icon={Lock} hoverIcon={LockKeyhole} className="h-3 w-3" /></span>}
       {!lock && writeThrough && <span className="mt-0.5 shrink-0 text-text-muted/60" aria-hidden><MorphIcon icon={RefreshCw} hoverIcon={RefreshCcw} className="h-3 w-3" /></span>}
     </button>

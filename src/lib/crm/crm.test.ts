@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildCrmAccess, canAccessCrmOwner, canChooseCrmOwner, canViewCrm, crmCreateSchema, crmFieldAccess,
-  crmPatchSchema, followUpState, crmNameUpdate, crmNeedsContract, crmTagDiscount, isAllowedCrmAvatarUrl, isAllowedCrmContractUrl, lockedFieldsInPatch, normalizeCrmEmail, sumByCurrency,
+  crmPatchSchema, crmChangeLines, crmNameUpdate, crmPaymentState, crmReorderSchema, crmWeeklySchema, crmNeedsContract, crmTagDiscount, isAllowedCrmAvatarUrl, isAllowedCrmContractUrl, lockedFieldsInPatch, normalizeCrmEmail, sumByCurrency,
 } from './crm'
+import { crmToday, crmWeekLabel, crmWeekRange, crmWeekStart, isCrmWeekStart } from './weeks'
 
 test('only Superadmin, Sales Directors and Sales can see the CRM', () => {
   for (const role of ['superadmin', 'sales_director', 'sales']) assert.equal(canViewCrm(role), true, role)
@@ -36,7 +37,7 @@ test('sync policy: mirrored fields lock only while the owner is assigned to the 
   assert.deepEqual(linked.writeThrough, ['phone', 'country', 'city'])
   assert.deepEqual(lockedFieldsInPatch({ fullName: 'X', phone: '1', status: 'active' }, linked), ['fullName'])
   assert.deepEqual(lockedFieldsInPatch({ salesId: 3 }, linked), ['salesId'])
-  assert.deepEqual(lockedFieldsInPatch({ notes: 'n', tags: [], nextFollowUp: null, specialty: 'Ortho' }, linked), [])
+  assert.deepEqual(lockedFieldsInPatch({ notes: 'n', tags: [], isBig: true, specialty: 'Ortho' }, linked), [])
 })
 
 test('input validation normalises emails, tags and dates', () => {
@@ -53,10 +54,11 @@ test('input validation normalises emails, tags and dates', () => {
   assert.equal(crmCreateSchema.safeParse({ lastName: 'Tan' }).success, false, 'email is required')
   assert.equal(crmCreateSchema.safeParse({ lastName: 'Tan', email: '  ' }).success, false, 'blank email is rejected')
   assert.equal(crmPatchSchema.safeParse({ email: 'not-an-email' }).success, false)
-  assert.equal(crmPatchSchema.safeParse({ nextFollowUp: '2026-02-30x' }).success, false)
+  assert.equal(created.isBig, false)
+  assert.deepEqual(crmPatchSchema.parse({ isBig: true }), { isBig: true })
+  assert.deepEqual(crmPatchSchema.parse({ status: 'trial' }), { status: 'trial' }, 'a patch never adds other fields')
   assert.equal(crmPatchSchema.safeParse({ status: 'won' }).success, false)
   assert.equal(crmPatchSchema.safeParse({ doctorAccountId: 1 }).success, false, 'link key cannot be set by clients')
-  assert.deepEqual(crmPatchSchema.parse({ nextFollowUp: '' }), { nextFollowUp: null })
 })
 
 test('unpaid totals are summed per currency', () => {
@@ -66,11 +68,42 @@ test('unpaid totals are summed per currency', () => {
   ]), [{ currency: 'IDR', amount: 1500 }, { currency: 'SGD', amount: 10.3 }])
 })
 
-test('follow-up state', () => {
-  assert.equal(followUpState(null, '2026-11-17'), 'none')
-  assert.equal(followUpState('2026-11-16', '2026-11-17'), 'overdue')
-  assert.equal(followUpState('2026-11-17', '2026-11-17'), 'today')
-  assert.equal(followUpState('2026-11-18', '2026-11-17'), 'upcoming')
+test('CRM weeks start on Monday in the team timezone', () => {
+  const sundayNight = new Date('2026-12-20T16:59:00Z') // Sunday 23:59 in Jakarta
+  assert.equal(crmToday(sundayNight), '2026-12-20')
+  assert.equal(crmWeekStart(sundayNight), '2026-12-14')
+  const monday = new Date('2026-12-20T17:00:00Z') // Monday 00:00 in Jakarta, still Sunday in UTC
+  assert.equal(crmWeekStart(monday), '2026-12-21')
+  assert.equal(crmWeekStart(monday, -1), '2026-12-14')
+  assert.equal(crmWeekLabel('2026-12-21', monday), 'This week')
+  assert.equal(crmWeekLabel('2026-12-14', monday), 'Last week')
+  assert.equal(crmWeekLabel('2026-12-07', monday), '7–13 Dec')
+  assert.equal(crmWeekRange('2026-11-30', monday), '30 Nov – 6 Dec')
+  assert.equal(crmWeekRange('2025-12-22', monday), '22–28 Dec 2025')
+  assert.equal(isCrmWeekStart('2026-12-21'), true)
+  for (const bad of ['2026-12-22', '2026-02-30', '', 'monday']) assert.equal(isCrmWeekStart(bad), false, bad)
+})
+
+test('weekly updates: a Monday that has started, with text', () => {
+  assert.deepEqual(crmWeeklySchema.parse({ weekStart: crmWeekStart(), body: ' Trial case sent ' }), { weekStart: crmWeekStart(), body: 'Trial case sent' })
+  assert.equal(crmWeeklySchema.safeParse({ weekStart: crmWeekStart(new Date(), 1), body: 'x' }).success, false, 'future week')
+  assert.equal(crmWeeklySchema.safeParse({ weekStart: '2026-12-22', body: 'x' }).success, false, 'not a Monday')
+  assert.equal(crmWeeklySchema.safeParse({ weekStart: crmWeekStart(), body: '  ' }).success, false)
+  assert.equal(crmReorderSchema.safeParse({ id: 1, anchorId: 1, place: 'after' }).success, false)
+})
+
+test('payment state counts unpaid and overdue records', () => {
+  assert.deepEqual(crmPaymentState([]), { state: 'none', unpaidCount: 0, overdueCount: 0 })
+  assert.equal(crmPaymentState([{ paymentStatus: 'Invoice not issue', overdue: false }]).state, 'not_invoiced')
+  assert.equal(crmPaymentState([{ paymentStatus: 'Paid', overdue: false }, { paymentStatus: 'Invoice not issue', overdue: false }]).state, 'paid')
+  assert.deepEqual(crmPaymentState([{ paymentStatus: 'Unpaid', overdue: true }, { paymentStatus: 'Unpaid', overdue: false }, { paymentStatus: 'Paid', overdue: false }]), { state: 'unpaid', unpaidCount: 2, overdueCount: 1 })
+})
+
+test('edits are described for the activity history', () => {
+  const before = { fullName: 'Dr A', status: 'lead', accountType: null, isBig: false, ownerName: 'LJ', phone: null, notes: 'x' }
+  assert.deepEqual(crmChangeLines(before, { ...before, status: 'trial', accountType: 'VIP', isBig: true }, { status: 'trial', accountType: 'VIP', isBig: true }), ['Status: Lead → Trial', 'Tag: none → VIP', 'Marked as BIG'])
+  assert.deepEqual(crmChangeLines(before, before, { phone: '1', notes: null }), ['Phone updated', 'Notes removed'])
+  assert.deepEqual(crmChangeLines(before, before, { notes: 'x' }), [], 'unchanged values are not logged')
 })
 
 test('doctor photos only accept our own crm-avatars blob uploads', () => {

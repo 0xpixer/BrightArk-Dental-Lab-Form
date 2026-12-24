@@ -22,7 +22,7 @@ export async function uploadCrmContract(file: File, doctorName: string) {
 export interface ContractState { id: number | null; fullName: string; accountType: string | null; hasContract: boolean; contractFileName: string | null; contractUploadedAt: string | null }
 
 /**
- * Contract entry for KA / OEM / Distributor doctors. `cell` = compact table cell, `block` = sheet/form section.
+ * Contract entry for every Tag except Regular. `cell` = compact table cell, `block` = sheet/form section.
  * `onChange` receives the uploaded file (or null to remove); the parent saves it.
  */
 export function ContractControl({ record, variant, onChange, onError, pendingFileName }: {
@@ -39,7 +39,7 @@ export function ContractControl({ record, variant, onChange, onError, pendingFil
 
   if (!crmNeedsContract(record.accountType)) {
     if (variant === 'block') return null
-    return <span className="text-xs text-text-muted">{record.accountType === 'Non-KA' ? 'Not required' : '—'}</span>
+    return <span className="text-xs text-text-muted">—</span>
   }
 
   async function pick(file: File | undefined) {
