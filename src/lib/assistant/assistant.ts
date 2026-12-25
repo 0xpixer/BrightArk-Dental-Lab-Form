@@ -51,6 +51,8 @@ export async function askAssistant(args: {
   role: string
   locale: string
   conversationId?: string
+  /** Product knowledge for the assistant: the Order Portal FAQ. */
+  knowledge?: string
   turns: AssistantTurn[]
   runTools?: (calls: { id: string; name: string; input: unknown }[]) => Promise<unknown[]>
   fetchImpl?: typeof fetch
@@ -67,6 +69,7 @@ export async function askAssistant(args: {
         role: args.role,
         locale: args.locale,
         conversationId: args.conversationId,
+        knowledge: args.knowledge,
         ordersEnabled: Boolean(args.runTools),
         messages,
       }),

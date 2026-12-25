@@ -12,11 +12,14 @@ const MAX_CHARS = 2000
 
 /** Bold, links and bullet lists — the only Markdown the assistant is told to use. Rendered as React nodes, never HTML. */
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((part, index) => {
+  // Links are web links or Portal paths such as the FAQ's Academy articles (/portal/academy/…).
+  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?:\/\/[^\s)]+|\/[A-Za-z0-9][A-Za-z0-9/_-]*)\))/g).map((part, index) => {
     const bold = /^\*\*([^*]+)\*\*$/.exec(part)
     if (bold) return <strong key={index}>{bold[1]}</strong>
     const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part)
     if (link) return <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-primary underline">{link[1]}</a>
+    const path = /^\[([^\]]+)\]\((\/[A-Za-z0-9][A-Za-z0-9/_-]*)\)$/.exec(part)
+    if (path) return <a key={index} href={path[2]} className="text-primary underline">{path[1]}</a>
     return part
   })
 }

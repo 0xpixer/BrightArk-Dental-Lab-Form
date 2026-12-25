@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { isAccountRole } from '@/lib/admin/roles'
+import { isAccountRole, isPortalRole } from '@/lib/admin/roles'
 import { askAssistant, assistantConfig, assistantConversationId, assistantUserKey, parseAssistantTurns } from '@/lib/assistant/assistant'
+import { faqKnowledgeFor } from '@/lib/assistant/faqKnowledge'
 import { runOrderTool } from '@/lib/assistant/orderTools'
 import { accountLocale } from '@/lib/i18n/server'
 import { getOrderOwnerId } from '@/lib/portal/access'
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       role,
       locale: await accountLocale(userId),
       conversationId: assistantConversationId(userKey, body?.conversationId),
+      knowledge: faqKnowledgeFor(isPortalRole(role) ? '/portal/academy' : '/admin/academy'),
       turns,
       runTools: ownerId ? (calls) => Promise.all(calls.map((call) => runOrderTool(call, ownerId))) : undefined,
     })
