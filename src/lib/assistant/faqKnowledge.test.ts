@@ -45,8 +45,9 @@ test('portal rules come first and follow the case form: X-rays optional for clea
   assert.ok(faqKnowledgeFor('/portal/academy').startsWith(rules))
 })
 
-test('the FAQ no longer lists X-rays as mandatory for clear aligners', () => {
+test('the FAQ no longer lists X-rays or intraoral photos as mandatory for clear aligners', () => {
   const answer = FAQ.flatMap((c) => c.items).find((item) => item.q === 'What records are mandatory when submitting a case?')
   assert.ok(answer)
-  assert.match(answer.a, /recommended but optional for clear aligner cases/)
+  assert.match(answer.a, /Intraoral photos and radiographs .* are recommended but optional for clear aligner cases/)
+  assert.doesNotMatch(answer.a, /5 intraoral/)
 })

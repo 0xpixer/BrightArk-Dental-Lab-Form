@@ -101,10 +101,10 @@ Báo cáo theo dõi iTracker có thể giúp giảm thêm số lần tái khám.
       { q: 'Những hồ sơ nào là bắt buộc khi gửi ca?', a: `Ca sẽ không được xử lý nếu thiếu:
 - Thông tin bệnh nhân: tên, tuổi, giới tính và lý do đến khám.
 - Scan trong miệng: tệp STL chất lượng cao của cả hai hàm với dấu cắn chính xác.
-- Ảnh lâm sàng: đủ 4 ảnh ngoài mặt và 5 ảnh trong miệng.
+- Ảnh khuôn mặt: chính diện, chính diện khi cười và mặt nghiêng.
 - Chỉ định: mục tiêu điều trị rõ ràng (đường giữa, chen chúc, khe thưa) và yêu cầu về IPR hoặc attachment.
 
-Phim X-quang (phim sọ nghiêng và phim toàn cảnh OPG) được khuyến nghị nhưng không bắt buộc với ca khay niềng trong suốt. Phim X-quang là bắt buộc với ca Occlusal Positioner.` },
+Ảnh trong miệng và phim X-quang (phim sọ nghiêng và phim toàn cảnh OPG) được khuyến nghị nhưng không bắt buộc với ca khay niềng trong suốt. Phim X-quang là bắt buộc với ca Occlusal Positioner.` },
       { q: 'Khi nào cần phim CBCT?', a: `CBCT chỉ bắt buộc với răng ngầm hoặc ca xương phức tạp. Chỉ tải lên ở định dạng DICOM (.dcm). Phim quanh chóp (IOPA) chỉ cần khi có chỉ định khu trú cụ thể.` },
       { q: 'Phiếu chỉ định cần có những gì?', a: `- Mục tiêu điều trị rõ ràng, như mục tiêu cắn chìa và cắn phủ, chỉnh đường giữa, giải quyết chen chúc hoặc đóng khoảng
 - Răng mất và implant
