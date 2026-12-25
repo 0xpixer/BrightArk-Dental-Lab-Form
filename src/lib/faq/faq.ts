@@ -109,10 +109,10 @@ The iTracker monitoring report can reduce visits further.` },
       { q: 'What records are mandatory when submitting a case?', slug: 'submission-requirements', a: `Cases will not be processed without:
 - Patient profile: name, age, gender and chief complaint.
 - Intraoral scan: high-quality STL files of both arches with proper bite registration.
-- Clinical photos: all 4 extraoral and 5 intraoral photos.
+- Facial photos: frontal view, frontal smile and profile view.
 - Prescription: clear treatment goals (midline, crowding, spacing) and IPR or attachment preferences.
 
-Radiographs (lateral cephalogram and OPG/panoramic X-ray) are recommended but optional for clear aligner cases. They are required for Occlusal Positioner cases.` },
+Intraoral photos and radiographs (lateral cephalogram and OPG/panoramic X-ray) are recommended but optional for clear aligner cases. Radiographs are required for Occlusal Positioner cases.` },
       { q: 'When is a CBCT needed?', slug: 'submission-requirements', a: `CBCT is mandatory only for impacted teeth or complex skeletal cases. Upload it in DICOM (.dcm) format only. An IOPA is needed only if there is a specific localized indication.` },
       { q: 'What should the prescription form include?', slug: 'submission-requirements', a: `- Clear treatment goals, such as overjet and overbite goals, midline correction, crowding relief or space closure
 - Missing teeth and implants

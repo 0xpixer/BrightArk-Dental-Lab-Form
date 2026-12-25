@@ -101,10 +101,10 @@ El informe de seguimiento iTracker puede reducir aún más las visitas.` },
       { q: '¿Qué registros son obligatorios al enviar un caso?', a: `Los casos no se procesarán sin:
 - Perfil del paciente: nombre, edad, sexo y motivo de consulta.
 - Escaneo intraoral: archivos STL de alta calidad de ambas arcadas con un registro de mordida correcto.
-- Fotos clínicas: las 4 fotos extraorales y las 5 intraorales.
+- Fotos faciales: vista frontal, sonrisa frontal y vista de perfil.
 - Prescripción: objetivos claros del tratamiento (línea media, apiñamiento, espacios) y preferencias de IPR o attachments.
 
-Las radiografías (cefalometría lateral y radiografía panorámica OPG) se recomiendan, pero son opcionales en los casos de alineadores. Son obligatorias en los casos de Occlusal Positioner.` },
+Las fotos intraorales y las radiografías (cefalometría lateral y radiografía panorámica OPG) se recomiendan, pero son opcionales en los casos de alineadores. Las radiografías son obligatorias en los casos de Occlusal Positioner.` },
       { q: '¿Cuándo se necesita un CBCT?', a: `El CBCT es obligatorio solo para dientes impactados o casos esqueléticos complejos. Súbalo únicamente en formato DICOM (.dcm). Una radiografía periapical (IOPA) solo se necesita si existe una indicación localizada específica.` },
       { q: '¿Qué debe incluir el formulario de prescripción?', a: `- Objetivos claros del tratamiento, como metas de resalte y sobremordida, corrección de la línea media, alivio del apiñamiento o cierre de espacios
 - Dientes ausentes e implantes
