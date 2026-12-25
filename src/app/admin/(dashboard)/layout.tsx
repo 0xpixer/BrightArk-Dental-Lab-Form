@@ -1,5 +1,6 @@
 import { auth } from '@/auth'
 import { InstallAppPrompt } from '@/components/InstallAppPrompt'
+import { AssistantWidget } from '@/components/assistant/AssistantWidget'
 import { redirect } from 'next/navigation'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { BackToOverview } from '@/components/overview/BackToOverview'
@@ -28,6 +29,7 @@ export default async function AdminDashboardLayout({
         <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6"><BackToOverview />{children}</main>
       </div>
       <InstallAppPrompt />
+      <AssistantWidget canAskAboutOrders={false} />
     </div>
   )
 }
