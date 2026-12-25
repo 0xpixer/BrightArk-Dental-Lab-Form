@@ -1,14 +1,23 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Send, Sparkles, X } from 'lucide'
+import { Send, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { useT } from '@/lib/i18n/client'
+import { AssistantAvatar, type AssistantAvatarState } from './AssistantAvatar'
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
 const STORAGE_KEY = 'brightark-assistant-v1'
 const MAX_CHARS = 2000
+/** How long the avatar keeps a short-lived state: listening after the last keystroke, error after a failure. */
+const TYPING_MS = 1200
+const ERROR_MS = 2500
+
+/** The avatar talks for about as long as a reply takes to read at a glance. */
+function talkingMs(reply: string) {
+  return Math.min(4000, 1200 + reply.length * 12)
+}
 
 /** Bold, links and bullet lists — the only Markdown the assistant is told to use. Rendered as React nodes, never HTML. */
 function inline(text: string): ReactNode[] {
@@ -55,6 +64,17 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
+  const [moment, setMoment] = useState<'listening' | 'talking' | 'error' | null>(null)
+  const momentTimer = useRef<ReturnType<typeof setTimeout>>()
+
+  /** Shows a short-lived avatar state, then returns to idle. */
+  const flash = (state: 'listening' | 'talking' | 'error', ms: number) => {
+    clearTimeout(momentTimer.current)
+    setMoment(state)
+    momentTimer.current = setTimeout(() => setMoment(null), ms)
+  }
+  useEffect(() => () => clearTimeout(momentTimer.current), [])
+  const avatarState: AssistantAvatarState = busy ? 'thinking' : moment ?? 'idle'
 
   useEffect(() => {
     try {
@@ -92,10 +112,10 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
         body: JSON.stringify({ conversationId, messages: next }),
       })
       const data = (await response.json().catch(() => ({}))) as { reply?: string; error?: string }
-      if (response.ok && data.reply) setTurns([...next, { role: 'assistant', content: data.reply }])
-      else { setTurns(turns); setDraft(text); setError(errorText(data.error ?? '')) }
+      if (response.ok && data.reply) { setTurns([...next, { role: 'assistant', content: data.reply }]); flash('talking', talkingMs(data.reply)) }
+      else { setTurns(turns); setDraft(text); setError(errorText(data.error ?? '')); flash('error', ERROR_MS) }
     } catch {
-      setTurns(turns); setDraft(text); setError(errorText(''))
+      setTurns(turns); setDraft(text); setError(errorText('')); flash('error', ERROR_MS)
     } finally {
       setBusy(false)
     }
@@ -104,20 +124,21 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
   const reset = () => { setTurns([]); setError(''); setConversationId(newConversationId()) }
 
   if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} aria-label={t('AI Assistant')} title={t('AI Assistant')} className="fixed bottom-5 right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-lg transition-transform duration-brand hover:scale-105 print:hidden" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
-      <MorphIcon icon={Sparkles} className="h-6 w-6" />
+    return <button type="button" onClick={() => setOpen(true)} aria-label={t('AI Assistant')} title={t('AI Assistant')} className="fixed bottom-5 right-5 z-30 grid h-16 w-16 place-items-center rounded-full border border-orange-100 bg-surface shadow-lg transition-transform duration-brand hover:scale-105 print:hidden" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
+      <AssistantAvatar state={avatarState} size={52} />
     </button>
   }
 
   return <section role="dialog" aria-label={t('AI Assistant')} className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(640px,calc(100dvh-2.5rem))] sm:w-[400px] sm:rounded-2xl print:hidden">
     <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-      <MorphIcon icon={Sparkles} className="h-5 w-5 text-primary" />
+      <AssistantAvatar state={avatarState} size={36} />
       <h2 className="flex-1 text-sm font-semibold text-text">{t('AI Assistant')}</h2>
       {turns.length > 0 && <button type="button" onClick={reset} className="rounded-card px-2 py-1 text-xs text-text-muted hover:bg-bg hover:text-text">{t('New chat')}</button>}
       <button type="button" onClick={() => setOpen(false)} aria-label={t('Close')} className="grid h-9 w-9 place-items-center rounded-full text-text-muted hover:bg-bg hover:text-text"><MorphIcon icon={X} className="h-4 w-4" /></button>
     </header>
     <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-6">
       {turns.length === 0 && <div className="space-y-2 rounded-card bg-bg p-3 text-text-muted">
+        <AssistantAvatar state={avatarState} size={72} className="mx-auto" />
         <p className="font-medium text-text">{t('Hi! I can answer questions about BrightArk products, ordering and support.')}</p>
         {canAskAboutOrders && <p>{t('You can also ask about your own orders, for example “Where is my latest order?”.')}</p>}
         <p className="text-xs">{t('Answers are generated by AI and may be wrong. Please do not share patient names or other patient details.')}</p>
@@ -127,13 +148,13 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
           {turn.role === 'user' ? turn.content : <Markdown text={turn.content} />}
         </div>
       </div>)}
-      {busy && <div className="flex"><div className="rounded-2xl rounded-bl-sm bg-bg px-3 py-2 text-text-muted" aria-live="polite">{t('Thinking…')}</div></div>}
+      {busy && <div className="flex items-end gap-2"><AssistantAvatar state="thinking" size={28} className="shrink-0" /><div className="rounded-2xl rounded-bl-sm bg-bg px-3 py-2 text-text-muted" aria-live="polite">{t('Thinking…')}</div></div>}
       {error && <p role="alert" className="rounded-card bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
     </div>
     <form onSubmit={send} className="flex items-end gap-2 border-t border-border p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
       <textarea
         value={draft}
-        onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHARS))}
+        onChange={(event) => { setDraft(event.target.value.slice(0, MAX_CHARS)); if (event.target.value.trim() && !busy) flash('listening', TYPING_MS) }}
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }}
         rows={1}
         placeholder={t('Ask a question…')}

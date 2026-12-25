@@ -163,3 +163,54 @@ main:has(> .dental-anatomy-frame) {
 .academy-prose pre { @apply overflow-x-auto rounded-card bg-neutral-900 p-4 text-sm text-white; }
 .academy-prose code { @apply rounded bg-bg px-1 text-sm; }
 .academy-prose .ProseMirror-selectednode { @apply outline-2 outline-primary; }
+
+/* AI assistant avatar: the BrightArk sun (AssistantAvatar.tsx). Poses are static transforms; movement is animation. */
+.ba-sun { overflow: visible; }
+.ba-sun * { transform-box: view-box; }
+.ba-sun-body { transform-origin: 500px 500px; transition: transform 300ms ease; }
+.ba-sun-rays { transform-origin: 500px 500px; }
+.ba-sun-ray { transform-box: fill-box; transform-origin: center bottom; transition: transform 300ms ease, opacity 300ms ease; }
+.ba-sun-eyes { transition: transform 250ms ease; }
+.ba-sun-eye { transform-box: fill-box; transform-origin: center; animation: ba-sun-blink 4.4s ease-in-out infinite; }
+.ba-sun-eye:nth-child(2) { animation-delay: 30ms; }
+.ba-sun-smile, .ba-sun-frown, .ba-sun-mouth { transition: opacity 200ms ease; }
+.ba-sun-frown, .ba-sun-mouth { opacity: 0; }
+.ba-sun-mouth { transform-box: fill-box; transform-origin: center; }
+
+.ba-sun[data-state='idle'] .ba-sun-body { animation: ba-sun-bob 3.2s ease-in-out infinite; }
+
+.ba-sun[data-state='listening'] .ba-sun-body { transform: translateY(10px) rotate(-6deg); }
+.ba-sun[data-state='listening'] .ba-sun-eyes { transform: translate(-12px, 30px); }
+.ba-sun[data-state='listening'] .ba-sun-ray { transform: scaleY(1.08); animation: ba-sun-ray-perk 1.1s ease-in-out infinite; animation-delay: calc(var(--ray) * -0.16s); }
+
+.ba-sun[data-state='thinking'] .ba-sun-rays { animation: ba-sun-turn 7s linear infinite; }
+.ba-sun[data-state='thinking'] .ba-sun-ray { animation: ba-sun-ray-wave 1.4s ease-in-out infinite; animation-delay: calc(var(--ray) * 0.2s); }
+.ba-sun[data-state='thinking'] .ba-sun-eyes { transform: translate(16px, -24px); }
+.ba-sun[data-state='thinking'] .ba-sun-eye { animation-duration: 2.6s; }
+.ba-sun[data-state='thinking'] .ba-sun-smile { opacity: 0; }
+.ba-sun[data-state='thinking'] .ba-sun-mouth { opacity: 1; transform: scale(0.45, 0.4); }
+
+.ba-sun[data-state='talking'] .ba-sun-body { animation: ba-sun-bounce 0.6s ease-in-out infinite; }
+.ba-sun[data-state='talking'] .ba-sun-smile { opacity: 0; }
+.ba-sun[data-state='talking'] .ba-sun-mouth { opacity: 1; animation: ba-sun-talk 0.32s ease-in-out infinite alternate; }
+.ba-sun[data-state='talking'] .ba-sun-ray { animation: ba-sun-ray-perk 0.6s ease-in-out infinite; }
+
+.ba-sun[data-state='error'] .ba-sun-body { animation: ba-sun-shake 0.5s ease-in-out 2; }
+.ba-sun[data-state='error'] .ba-sun-ray { transform: scaleY(0.82); opacity: 0.8; }
+.ba-sun[data-state='error'] .ba-sun-eyes { transform: translateY(10px); }
+.ba-sun[data-state='error'] .ba-sun-smile { opacity: 0; }
+.ba-sun[data-state='error'] .ba-sun-frown { opacity: 1; }
+
+@keyframes ba-sun-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-18px) rotate(1.5deg); } }
+@keyframes ba-sun-blink { 0%, 91%, 100% { transform: scaleY(1); } 94%, 96% { transform: scaleY(0.08); } }
+@keyframes ba-sun-turn { to { transform: rotate(360deg); } }
+@keyframes ba-sun-ray-wave { 0%, 60%, 100% { transform: scaleY(1); opacity: 0.85; } 30% { transform: scaleY(1.2); opacity: 1; } }
+@keyframes ba-sun-ray-perk { 0%, 100% { transform: scaleY(1.04); } 50% { transform: scaleY(1.12); } }
+@keyframes ba-sun-bounce { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-14px) scale(1.02, 0.98); } }
+@keyframes ba-sun-talk { from { transform: scale(0.9, 0.25); } to { transform: scale(1, 1); } }
+@keyframes ba-sun-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-16px) rotate(-3deg); } 75% { transform: translateX(16px) rotate(3deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-sun *, .ba-sun[data-state] * { animation: none !important; transition: none !important; }
+  .ba-sun[data-state='talking'] .ba-sun-mouth { transform: scale(0.8, 0.6); }
+}
