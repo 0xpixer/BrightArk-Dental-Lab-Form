@@ -428,6 +428,13 @@
       "when": 1796174279195,
       "tag": "0060_crm_weekly_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796174379195,
+      "tag": "0061_clinic_locator",
+      "breakpoints": true
     }
   ]
 }

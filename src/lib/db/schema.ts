@@ -7,6 +7,7 @@ import {
   date,
   jsonb,
   integer,
+  doublePrecision,
   index,
   uniqueIndex,
   primaryKey,
@@ -801,3 +802,132 @@ export const salesAssetEntries = pgTable('sales_asset_entries', {
 export type SalesAssetSection = typeof salesAssetSections.$inferSelect
 export type SalesAssetGroup = typeof salesAssetGroups.$inferSelect
 export type SalesAssetEntry = typeof salesAssetEntries.$inferSelect
+
+// ── Clinic locator: public clinic listings shown on thebrightark.com, and the enquiries the website sends back ──
+
+/** One opening time range; day 0 = Sunday … 6 = Saturday, times HH:MM in the listing's timezone. */
+export interface ClinicHoursRange { day: number; open: string; close: string }
+export interface ClinicClosure { date: string; note: string | null }
+
+/** One physical clinic branch. Only `published` listings with recorded consent reach the website. */
+export const clinicListings = pgTable('clinic_listings', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  /** draft | published | hidden */
+  status: text('status').default('draft').notNull(),
+  addressLine1: text('address_line1'),
+  addressLine2: text('address_line2'),
+  city: text('city'),
+  state: text('state'),
+  postcode: text('postcode'),
+  country: text('country'),
+  /** ISO 3166-1 alpha-2, upper case. */
+  countryCode: text('country_code'),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  /** pending | ok | failed | manual (pin moved by staff) */
+  geocodeStatus: text('geocode_status').default('pending').notNull(),
+  geocodeAccuracy: text('geocode_accuracy'),
+  phone: text('phone'),
+  whatsapp: text('whatsapp'),
+  email: text('email'),
+  website: text('website'),
+  bookingUrl: text('booking_url'),
+  hours: jsonb('hours').$type<ClinicHoursRange[]>().default(sql`'[]'::jsonb`).notNull(),
+  closures: jsonb('closures').$type<ClinicClosure[]>().default(sql`'[]'::jsonb`).notNull(),
+  timezone: text('timezone'),
+  treatments: jsonb('treatments').$type<string[]>().default(sql`'[]'::jsonb`).notNull(),
+  hasScanner: boolean('has_scanner').default(false).notNull(),
+  languages: jsonb('languages').$type<string[]>().default(sql`'[]'::jsonb`).notNull(),
+  /** certified | premier; staff set it, the editor suggests one from order activity. */
+  partnerLevel: text('partner_level'),
+  featured: boolean('featured').default(false).notNull(),
+  description: text('description'),
+  logoUrl: text('logo_url'),
+  photos: jsonb('photos').$type<string[]>().default(sql`'[]'::jsonb`).notNull(),
+  /** Responsible BrightArk sales person; null falls back to the linked doctors' sales assignment. */
+  salesId: integer('sales_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  consentAt: timestamp('consent_at', { withTimezone: true, mode: 'date' }),
+  consentById: integer('consent_by_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  /** How the clinic agreed, e.g. email, WhatsApp, signed form. */
+  consentMethod: text('consent_method'),
+  consentNote: text('consent_note'),
+  internalNotes: text('internal_notes'),
+  lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true, mode: 'date' }),
+  /** A sales person asked an admin to publish. */
+  reviewRequestedAt: timestamp('review_requested_at', { withTimezone: true, mode: 'date' }),
+  publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
+  createdBy: integer('created_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  updatedBy: integer('updated_by').references(() => adminUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  statusIdx: index('clinic_listings_status_idx').on(table.status, table.countryCode),
+  updatedIdx: index('clinic_listings_updated_idx').on(table.updatedAt),
+}))
+
+/** Doctor accounts at a listing. Shown on the website only when `showPublicly` is set. */
+export const clinicListingDoctors = pgTable('clinic_listing_doctors', {
+  listingId: text('listing_id').references(() => clinicListings.id, { onDelete: 'cascade' }).notNull(),
+  doctorId: integer('doctor_id').references(() => adminUsers.id, { onDelete: 'cascade' }).notNull(),
+  showPublicly: boolean('show_publicly').default(false).notNull(),
+  publicName: text('public_name'),
+  publicTitle: text('public_title'),
+  photoUrl: text('photo_url'),
+  position: integer('position').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.listingId, table.doctorId] }),
+  doctorIdx: index('clinic_listing_doctors_doctor_idx').on(table.doctorId),
+}))
+
+/** Who changed what on a listing (publish, hide, consent, edits). */
+export const clinicListingEvents = pgTable('clinic_listing_events', {
+  id: serial('id').primaryKey(),
+  listingId: text('listing_id').references(() => clinicListings.id, { onDelete: 'cascade' }).notNull(),
+  actorId: integer('actor_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  detail: text('detail'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({ listingIdx: index('clinic_listing_events_listing_idx').on(table.listingId, table.createdAt) }))
+
+/** A patient enquiry from the website locator. Personal data: deleted on request and after the retention period. */
+export const clinicEnquiries = pgTable('clinic_enquiries', {
+  id: text('id').primaryKey(),
+  /** Null: the no-clinic form. */
+  listingId: text('listing_id').references(() => clinicListings.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  phone: text('phone'),
+  email: text('email'),
+  preferredContact: text('preferred_contact').notNull(),
+  treatment: text('treatment'),
+  message: text('message'),
+  consentText: text('consent_text').notNull(),
+  consentAt: timestamp('consent_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  pageUrl: text('page_url'),
+  searchArea: text('search_area'),
+  locale: text('locale'),
+  /** new | contacted | appointment_booked | converted | lost | spam */
+  status: text('status').default('new').notNull(),
+  assignedTo: integer('assigned_to').references(() => adminUsers.id, { onDelete: 'set null' }),
+  lastRemindedAt: timestamp('last_reminded_at', { withTimezone: true, mode: 'date' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({
+  statusIdx: index('clinic_enquiries_status_idx').on(table.status, table.createdAt),
+  listingIdx: index('clinic_enquiries_listing_idx').on(table.listingId),
+  assignedIdx: index('clinic_enquiries_assigned_idx').on(table.assignedTo),
+}))
+
+export const clinicEnquiryNotes = pgTable('clinic_enquiry_notes', {
+  id: serial('id').primaryKey(),
+  enquiryId: text('enquiry_id').references(() => clinicEnquiries.id, { onDelete: 'cascade' }).notNull(),
+  authorId: integer('author_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => ({ enquiryIdx: index('clinic_enquiry_notes_enquiry_idx').on(table.enquiryId, table.createdAt) }))
+
+export type ClinicListing = typeof clinicListings.$inferSelect
+export type ClinicListingDoctor = typeof clinicListingDoctors.$inferSelect
+export type ClinicEnquiry = typeof clinicEnquiries.$inferSelect
