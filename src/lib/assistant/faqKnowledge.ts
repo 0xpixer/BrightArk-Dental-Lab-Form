@@ -1,4 +1,5 @@
 import { FAQ, type FaqCategory } from '@/lib/faq/faq'
+import { portalRulesKnowledge } from './portalRules'
 
 /**
  * The Order Portal FAQ as the assistant's product knowledge, sent with every question so the assistant answers
@@ -18,10 +19,11 @@ export function faqKnowledge(academyBasePath: string, categories: FaqCategory[] 
 
 const cache = new Map<string, string>()
 
+/** The assistant's knowledge: the Portal's own rules first (they win), then the FAQ. */
 export function faqKnowledgeFor(academyBasePath: string): string {
   let text = cache.get(academyBasePath)
   if (!text) {
-    text = faqKnowledge(academyBasePath)
+    text = `${portalRulesKnowledge()}\n\n${faqKnowledge(academyBasePath)}`
     cache.set(academyBasePath, text)
   }
   return text

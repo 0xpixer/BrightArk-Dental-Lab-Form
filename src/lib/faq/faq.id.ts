@@ -102,8 +102,9 @@ Laporan pemantauan iTracker dapat mengurangi kunjungan lebih lanjut.` },
 - Profil pasien: nama, usia, jenis kelamin, dan keluhan utama.
 - Scan intraoral: file STL berkualitas tinggi dari kedua lengkung rahang dengan registrasi gigitan yang tepat.
 - Foto klinis: seluruh 4 foto ekstraoral dan 5 foto intraoral.
-- Radiografi: sefalogram lateral dan OPG/rontgen panoramik.
-- Preskripsi: tujuan perawatan yang jelas (midline, gigi berjejal, celah) serta preferensi IPR atau attachment.` },
+- Preskripsi: tujuan perawatan yang jelas (midline, gigi berjejal, celah) serta preferensi IPR atau attachment.
+
+Radiografi (sefalogram lateral dan OPG/rontgen panoramik) dianjurkan tetapi opsional untuk kasus clear aligner. Radiografi wajib untuk kasus Occlusal Positioner.` },
       { q: 'Kapan CBCT diperlukan?', a: `CBCT wajib hanya untuk gigi impaksi atau kasus skeletal kompleks. Unggah hanya dalam format DICOM (.dcm). IOPA hanya diperlukan jika ada indikasi lokal yang spesifik.` },
       { q: 'Apa yang harus dicantumkan dalam formulir preskripsi?', a: `- Tujuan perawatan yang jelas, seperti target overjet dan overbite, koreksi midline, perbaikan gigi berjejal, atau penutupan celah
 - Gigi yang hilang dan implan

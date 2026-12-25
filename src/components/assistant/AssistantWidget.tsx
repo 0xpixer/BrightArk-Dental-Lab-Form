@@ -50,6 +50,28 @@ function Markdown({ text }: { text: string }) {
   return <div className="space-y-2">{blocks}</div>
 }
 
+/**
+ * On phones the on-screen keyboard covers the bottom of the page without resizing it (iOS Safari), so a panel
+ * pinned to the bottom ends up behind the keyboard. While the keyboard is up, this returns where the visible
+ * area ends and how tall it is, so the panel can sit just above the keyboard.
+ */
+function useKeyboardInset(active: boolean) {
+  const [inset, setInset] = useState<{ bottom: number; height: number } | null>(null)
+  useEffect(() => {
+    const viewport = typeof window !== 'undefined' ? window.visualViewport : null
+    if (!active || !viewport) { setInset(null); return }
+    const update = () => {
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop
+      setInset(window.innerWidth < 640 && window.innerHeight - viewport.height > 120 ? { bottom: Math.max(0, covered), height: viewport.height } : null)
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update) }
+  }, [active])
+  return inset
+}
+
 function newConversationId() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())
 }
@@ -74,6 +96,7 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
     momentTimer.current = setTimeout(() => setMoment(null), ms)
   }
   useEffect(() => () => clearTimeout(momentTimer.current), [])
+  const keyboard = useKeyboardInset(open)
   const avatarState: AssistantAvatarState = busy ? 'thinking' : moment ?? 'idle'
 
   useEffect(() => {
@@ -129,7 +152,7 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
     </button>
   }
 
-  return <section role="dialog" aria-label={t('AI Assistant')} className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(640px,calc(100dvh-2.5rem))] sm:w-[400px] sm:rounded-2xl print:hidden">
+  return <section role="dialog" aria-label={t('AI Assistant')} className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(640px,calc(100dvh-2.5rem))] sm:w-[400px] sm:rounded-2xl print:hidden" style={keyboard ? { bottom: keyboard.bottom, height: keyboard.height } : undefined}>
     <header className="flex items-center gap-2 border-b border-border px-4 py-3">
       <AssistantAvatar state={avatarState} size={36} />
       <h2 className="flex-1 text-sm font-semibold text-text">{t('AI Assistant')}</h2>
@@ -159,7 +182,7 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
         rows={1}
         placeholder={t('Ask a question…')}
         aria-label={t('Ask a question…')}
-        className="max-h-32 min-h-[44px] flex-1 resize-none rounded-card border border-border bg-grey-input px-3 py-2.5 text-sm text-text outline-none focus:border-primary"
+        className="max-h-32 min-h-[44px] flex-1 resize-none rounded-card border border-border bg-grey-input px-3 py-2.5 text-base text-text outline-none sm:text-sm focus:border-primary"
       />
       <button type="submit" disabled={busy || !draft.trim()} aria-label={t('Send')} className="grid h-11 w-11 shrink-0 place-items-center rounded-card bg-primary text-white disabled:opacity-40"><MorphIcon icon={Send} className="h-4 w-4" /></button>
     </form>

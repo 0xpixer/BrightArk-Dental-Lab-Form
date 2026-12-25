@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { askAssistant } from './assistant'
 import { faqKnowledge, faqKnowledgeFor } from './faqKnowledge'
+import { portalRulesKnowledge } from './portalRules'
 import { FAQ } from '@/lib/faq/faq'
 
 test('the assistant knowledge holds every FAQ question and answer', () => {
@@ -15,7 +16,7 @@ test('the assistant knowledge holds every FAQ question and answer', () => {
   }
   assert.ok(text.includes('Full article: /portal/academy/how-clear-aligners-work'))
   assert.ok(faqKnowledgeFor('/admin/academy').includes('Full article: /admin/academy/'))
-  assert.equal(faqKnowledgeFor('/portal/academy'), text)
+  assert.ok(faqKnowledgeFor('/portal/academy').endsWith(text))
 })
 
 test('the FAQ knowledge is sent to the chat bot with the question', async () => {
@@ -30,4 +31,22 @@ test('the FAQ knowledge is sent to the chat bot with the question', async () => 
   })
   assert.deepEqual(outcome, { ok: true, reply: 'ok' })
   assert.equal(sent.knowledge, 'FAQ text')
+})
+
+test('portal rules come first and follow the case form: X-rays optional for clear aligners, required for occlusal positioners', () => {
+  const rules = portalRulesKnowledge()
+  const [aligner, positioner] = rules.split('## ').slice(1)
+  const requiredPart = (section: string) => section.split('Optional files')[0]
+  assert.match(aligner, /^Clear Aligners cases/)
+  assert.doesNotMatch(requiredPart(aligner), /X-ray|Ceph/)
+  assert.match(aligner.split('Optional files')[1], /Panoramic X-ray[\s\S]*Lateral Ceph/)
+  assert.match(positioner, /^Occlusal Positioner cases/)
+  assert.match(requiredPart(positioner), /Panoramic X-ray[\s\S]*Lateral Ceph/)
+  assert.ok(faqKnowledgeFor('/portal/academy').startsWith(rules))
+})
+
+test('the FAQ no longer lists X-rays as mandatory for clear aligners', () => {
+  const answer = FAQ.flatMap((c) => c.items).find((item) => item.q === 'What records are mandatory when submitting a case?')
+  assert.ok(answer)
+  assert.match(answer.a, /recommended but optional for clear aligner cases/)
 })

@@ -102,8 +102,9 @@ El informe de seguimiento iTracker puede reducir aún más las visitas.` },
 - Perfil del paciente: nombre, edad, sexo y motivo de consulta.
 - Escaneo intraoral: archivos STL de alta calidad de ambas arcadas con un registro de mordida correcto.
 - Fotos clínicas: las 4 fotos extraorales y las 5 intraorales.
-- Radiografías: cefalometría lateral y radiografía panorámica (OPG).
-- Prescripción: objetivos claros del tratamiento (línea media, apiñamiento, espacios) y preferencias de IPR o attachments.` },
+- Prescripción: objetivos claros del tratamiento (línea media, apiñamiento, espacios) y preferencias de IPR o attachments.
+
+Las radiografías (cefalometría lateral y radiografía panorámica OPG) se recomiendan, pero son opcionales en los casos de alineadores. Son obligatorias en los casos de Occlusal Positioner.` },
       { q: '¿Cuándo se necesita un CBCT?', a: `El CBCT es obligatorio solo para dientes impactados o casos esqueléticos complejos. Súbalo únicamente en formato DICOM (.dcm). Una radiografía periapical (IOPA) solo se necesita si existe una indicación localizada específica.` },
       { q: '¿Qué debe incluir el formulario de prescripción?', a: `- Objetivos claros del tratamiento, como metas de resalte y sobremordida, corrección de la línea media, alivio del apiñamiento o cierre de espacios
 - Dientes ausentes e implantes
