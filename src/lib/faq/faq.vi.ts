@@ -44,14 +44,9 @@ Các vấn đề khớp cắn quá phức tạp có thể vẫn cần mắc cài
       { q: 'Có giới hạn tuổi khi dùng khay niềng trong suốt không?', a: `Không có giới hạn tuổi tối đa, miễn là răng và xương nâng đỡ khỏe mạnh. Cũng có hệ thống khay dành cho thanh thiếu niên khi răng vĩnh viễn đã mọc đầy đủ, một số loại có chỉ báo tuân thủ phai màu dần theo thời gian đeo.` },
       { q: 'Khay niềng trong suốt có chỉnh được cắn sâu hoặc cắn ngược không?', a: `Thường là có. Cắn sâu và cắn ngược từ nhẹ đến trung bình có thể điều trị bằng khay, đôi khi kết hợp thun liên hàm. Sai lệch khớp cắn nặng có thể cần chỉnh nha truyền thống hoặc phẫu thuật.` },
       { q: 'Khay niềng trong suốt không làm được điều gì?', a: `Điều trị chỉnh nha thay đổi vị trí răng, không thay đổi yếu tố thẩm mỹ của bản thân răng. Khay không làm thay đổi kích thước, hình dạng hay màu răng tự nhiên. Tuy nhiên, răng đều hơn sẽ dễ vệ sinh hơn nên thường trông sáng hơn theo thời gian.` },
-      { q: 'Chi phí niềng răng trong suốt là bao nhiêu?', a: `Chi phí phụ thuộc vào độ phức tạp của ca, địa điểm và việc có bao gồm tinh chỉnh (refinement) hay không. Mức tham khảo tại Singapore:
-- Chỉnh sửa nhẹ: SGD 2.500 – 4.500
-- Điều trị trung bình: SGD 4.500 – 7.000
-- Điều trị phức tạp: SGD 7.000 – 9.500+
-
-Để có báo giá chính xác cần khám trực tiếp. Bảo hiểm, trả góp và so sánh báo giá có thể giúp chi phí dễ chịu hơn.` },
+      { q: 'Chi phí niềng răng trong suốt là bao nhiêu?', a: `Giá tùy thuộc vào từng ca. Vui lòng liên hệ nhân viên kinh doanh BrightArk phụ trách bạn để nhận báo giá.` },
       { q: 'Làm sao để chọn phương án khay niềng trong suốt phù hợp?', a: `- Làm theo khuyến nghị lâm sàng của nha sĩ.
-- Hỏi xem giá đã bao gồm tinh chỉnh, hàm duy trì và tái khám hay chưa.
+- Về giá, bao gồm những gì được tính cho tinh chỉnh, hàm duy trì và tái khám, hãy liên hệ nhân viên kinh doanh BrightArk phụ trách bạn.
 - Đánh giá thực tế khả năng tuân thủ: kế hoạch ngắn và đơn giản hơn có thể phù hợp với bạn hơn.
 - Xem các ca thực tế trước và sau điều trị tương tự trường hợp của bạn.
 - Yêu cầu xem trước mô phỏng 3D kết quả dự kiến.` },

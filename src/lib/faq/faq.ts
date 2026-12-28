@@ -50,14 +50,9 @@ Severely complex bite problems may still need fixed braces or a combined approac
       { q: 'Is there an age limit for clear aligners?', slug: 'how-clear-aligners-work', a: `There is no upper age limit, as long as the teeth and supporting bone are healthy. Teen aligner systems are also available once the adult teeth have fully erupted, some with compliance indicators that fade with wear.` },
       { q: 'Can clear aligners fix an overbite or underbite?', slug: 'how-clear-aligners-work', a: `Often, yes. Mild to moderate overbites and underbites can be treated with aligners, sometimes with elastics. Severe bite discrepancies may need traditional orthodontics or surgical input.` },
       { q: 'What can clear aligners not do?', slug: 'clear-aligner-before-and-after', a: `Orthodontic treatment changes tooth position, not cosmetics. Aligners will not change the natural size, shape or shade of the teeth. A straighter smile is easier to clean, though, which often looks brighter over time.` },
-      { q: 'How much do clear aligners cost?', slug: 'how-clear-aligners-work', a: `Cost depends on case complexity, location and whether refinements are included. Indicative ranges in Singapore:
-- Minor corrections: SGD 2,500 – 4,500
-- Moderate treatment: SGD 4,500 – 7,000
-- Complex treatment: SGD 7,000 – 9,500+
-
-An accurate quote needs an in-person assessment. Insurance, instalment plans and comparing quotes can make treatment more affordable.` },
+      { q: 'How much do clear aligners cost?', a: `Pricing depends on the case. Please contact your BrightArk sales representative for a quote.` },
       { q: 'How do I choose the right clear aligner treatment?', slug: 'how-clear-aligners-work', a: `- Follow your dentist's clinical recommendation.
-- Ask whether refinements, retainers and follow-ups are included in the price.
+- For pricing, including what refinements, retainers and follow-ups cover, contact your BrightArk sales representative.
 - Be realistic about compliance: a shorter, simpler plan may suit you better.
 - Look at real before-and-after cases similar to yours.
 - Ask for a 3D digital preview of the predicted result.` },

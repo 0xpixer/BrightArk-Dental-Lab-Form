@@ -44,14 +44,9 @@ Masalah gigitan yang sangat kompleks mungkin tetap memerlukan behel cekat atau p
       { q: 'Apakah ada batas usia untuk clear aligner?', a: `Tidak ada batas usia atas selama gigi dan tulang pendukungnya sehat. Sistem aligner untuk remaja juga tersedia setelah semua gigi permanen erupsi, sebagian dilengkapi indikator kepatuhan yang memudar seiring pemakaian.` },
       { q: 'Bisakah clear aligner memperbaiki overbite atau underbite?', a: `Sering kali bisa. Overbite dan underbite ringan hingga sedang dapat dirawat dengan aligner, terkadang dengan bantuan elastik. Diskrepansi gigitan yang berat mungkin memerlukan ortodonti tradisional atau tindakan bedah.` },
       { q: 'Apa yang tidak dapat dilakukan clear aligner?', a: `Perawatan ortodonti mengubah posisi gigi, bukan aspek kosmetiknya. Aligner tidak mengubah ukuran, bentuk, atau warna alami gigi. Namun, gigi yang lebih rapi lebih mudah dibersihkan sehingga sering tampak lebih cerah seiring waktu.` },
-      { q: 'Berapa biaya clear aligner?', a: `Biaya bergantung pada kompleksitas kasus, lokasi, dan apakah refinement sudah termasuk. Kisaran indikatif di Singapura:
-- Koreksi ringan: SGD 2.500 – 4.500
-- Perawatan sedang: SGD 4.500 – 7.000
-- Perawatan kompleks: SGD 7.000 – 9.500+
-
-Perkiraan biaya yang akurat memerlukan pemeriksaan langsung. Asuransi, cicilan, dan membandingkan penawaran dapat membuat perawatan lebih terjangkau.` },
+      { q: 'Berapa biaya clear aligner?', a: `Harga bergantung pada kasus. Silakan hubungi perwakilan sales BrightArk Anda untuk mendapatkan penawaran harga.` },
       { q: 'Bagaimana memilih perawatan clear aligner yang tepat?', a: `- Ikuti rekomendasi klinis dokter gigi Anda.
-- Tanyakan apakah refinement, retainer, dan kontrol lanjutan sudah termasuk dalam harga.
+- Untuk harga, termasuk apa saja yang dicakup untuk refinement, retainer, dan kontrol lanjutan, hubungi perwakilan sales BrightArk Anda.
 - Bersikap realistis tentang kepatuhan: rencana yang lebih singkat dan sederhana mungkin lebih cocok untuk Anda.
 - Lihat kasus nyata sebelum dan sesudah perawatan yang mirip dengan kasus Anda.
 - Minta pratinjau digital 3D dari hasil yang diperkirakan.` },

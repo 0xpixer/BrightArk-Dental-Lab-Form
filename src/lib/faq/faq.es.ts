@@ -44,14 +44,9 @@ Los problemas de mordida muy complejos pueden seguir requiriendo brackets fijos 
       { q: '¿Hay un límite de edad para usar alineadores transparentes?', a: `No hay un límite máximo de edad, siempre que los dientes y el hueso de soporte estén sanos. También existen sistemas de alineadores para adolescentes cuando los dientes permanentes ya han erupcionado por completo, algunos con indicadores de uso que se desvanecen con el tiempo.` },
       { q: '¿Pueden los alineadores corregir una sobremordida o una mordida invertida?', a: `A menudo, sí. Las sobremordidas y mordidas invertidas leves a moderadas se pueden tratar con alineadores, a veces con elásticos. Las discrepancias severas de la mordida pueden requerir ortodoncia tradicional o cirugía.` },
       { q: '¿Qué no pueden hacer los alineadores transparentes?', a: `La ortodoncia cambia la posición de los dientes, no su estética. Los alineadores no modifican el tamaño, la forma ni el color naturales de los dientes. Sin embargo, una sonrisa más alineada es más fácil de limpiar, por lo que suele verse más luminosa con el tiempo.` },
-      { q: '¿Cuánto cuestan los alineadores transparentes?', a: `El costo depende de la complejidad del caso, la ubicación y si se incluyen refinamientos. Rangos orientativos en Singapur:
-- Correcciones menores: SGD 2,500 – 4,500
-- Tratamiento moderado: SGD 4,500 – 7,000
-- Tratamiento complejo: SGD 7,000 – 9,500+
-
-Un presupuesto exacto requiere una evaluación presencial. El seguro, los planes de pago y la comparación de presupuestos pueden hacer el tratamiento más accesible.` },
+      { q: '¿Cuánto cuestan los alineadores transparentes?', a: `El precio depende del caso. Contacte con su representante de ventas de BrightArk para solicitar un presupuesto.` },
       { q: '¿Cómo elijo el tratamiento con alineadores adecuado?', a: `- Siga la recomendación clínica de su odontólogo.
-- Pregunte si el precio incluye refinamientos, retenedores y controles.
+- Para precios, incluido lo que cubren los refinamientos, retenedores y controles, contacte con su representante de ventas de BrightArk.
 - Sea realista con la constancia: un plan más corto y sencillo puede convenirle más.
 - Revise casos reales de antes y después similares al suyo.
 - Pida una vista previa digital en 3D del resultado previsto.` },

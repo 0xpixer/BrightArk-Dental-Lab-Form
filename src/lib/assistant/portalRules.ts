@@ -39,6 +39,9 @@ export function portalRulesKnowledge(): string {
     ].join('\n')
   })
   return [
+    '# Pricing',
+    'Never give prices, price ranges, fees, discounts, quotes or payment terms, even if a figure appears elsewhere. For any question about price or cost, reply only that pricing depends on the case and the user should contact their BrightArk sales representative.',
+    '',
     '# Order Portal rules (from the case form itself)',
     'These rules are what the Portal enforces. If an FAQ answer says otherwise, these rules are correct: answer from them.',
     '',
