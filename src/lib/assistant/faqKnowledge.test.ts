@@ -51,3 +51,11 @@ test('the FAQ no longer lists X-rays or intraoral photos as mandatory for clear 
   assert.match(answer.a, /Intraoral photos and radiographs .* are recommended but optional for clear aligner cases/)
   assert.doesNotMatch(answer.a, /5 intraoral/)
 })
+
+test('the assistant never gets prices and sends pricing questions to sales', () => {
+  const knowledge = faqKnowledgeFor('/portal/academy')
+  assert.doesNotMatch(knowledge, /SGD|\$\s?\d|\d[\d,.]*\s?(?:USD|IDR|VND|EUR)/)
+  assert.match(knowledge, /^# Pricing\n.*contact their BrightArk sales representative/)
+  const cost = FAQ.flatMap((c) => c.items).find((item) => item.q === 'How much do clear aligners cost?')
+  assert.match(cost?.a ?? '', /contact your BrightArk sales representative/)
+})
