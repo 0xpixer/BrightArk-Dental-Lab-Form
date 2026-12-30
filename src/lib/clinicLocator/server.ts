@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { revalidateTag, unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
+import { waitUntil } from '@vercel/functions'
 import { getDb } from '@/lib/db/client'
 import { adminUsers, appSettings, clinicEnquiries, clinicEnquiryNotes, clinicListingDoctors, clinicListingEvents, clinicListings, salesDoctorAssignments } from '@/lib/db/schema'
 import { requireSession } from '@/lib/admin/session'
@@ -14,6 +16,7 @@ import {
 } from './locator'
 import { candidateSourcesQuery, listListingsQuery, ownerSalesSql, publicDoctorsQuery, publicListingsQuery, staleEnquiriesQuery } from './queries'
 import { groupClinicCandidates, type CandidateSource } from './candidates'
+import { FINDER_CACHE_TAG } from './finder'
 
 type Row = Record<string, unknown>
 const asDate = (value: unknown) => (value === null || value === undefined ? null : value instanceof Date ? value : new Date(String(value)))
@@ -161,7 +164,26 @@ export async function takeRateLimit(scope: string, identity: string, limit: numb
 }
 
 /** Tells the website to rebuild its clinic cache, when it has given us an endpoint. Never throws. */
+/** Published clinics for our own finder pages, cached for 15 minutes and refreshed when staff change a published listing. */
+export const finderClinics = unstable_cache(() => loadPublicClinics({}), ['clinic-finder-v1'], { revalidate: 900, tags: [FINDER_CACHE_TAG] })
+
+export async function listingIsPublished(id: string) {
+  return (await getDb().select({ id: clinicListings.id }).from(clinicListings).where(and(eq(clinicListings.id, id), eq(clinicListings.status, 'published')))).length > 0
+}
+
+/** Saves a patient enquiry with its owner and emails the clinic and the owner in the background. */
+export async function storeEnquiry(enquiry: Omit<typeof clinicEnquiries.$inferInsert, 'assignedTo'> & { id: string; listingId: string | null }) {
+  const assignedTo = await resolveEnquiryOwner(enquiry.listingId)
+  await getDb().insert(clinicEnquiries).values({ ...enquiry, assignedTo })
+  waitUntil(notifyNewEnquiry({ ...enquiry, assignedTo } as Parameters<typeof notifyNewEnquiry>[0]).catch((error) => console.error('Clinic enquiry email failed', error instanceof Error ? error.message : error)))
+}
+
 export async function revalidateWebsite(reason: string) {
+  try {
+    revalidateTag(FINDER_CACHE_TAG)
+  } catch {
+    // Outside a request (scripts, tests) there is no cache to refresh.
+  }
   const url = process.env.WEBSITE_REVALIDATE_URL
   if (!url) return false
   try {
