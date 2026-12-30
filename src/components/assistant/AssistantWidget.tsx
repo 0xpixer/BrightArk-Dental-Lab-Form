@@ -1,10 +1,19 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Send, X } from 'lucide'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { useT } from '@/lib/i18n/client'
 import { AssistantAvatar, type AssistantAvatarState } from './AssistantAvatar'
+import {
+  DEFAULT_LAUNCHER_OFFSET,
+  DRAG_THRESHOLD,
+  LAUNCHER_STORAGE_KEY,
+  clampLauncherOffset,
+  launcherOnLeft,
+  parseLauncherOffset,
+  type LauncherOffset,
+} from './launcherPosition'
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
@@ -72,6 +81,58 @@ function useKeyboardInset(active: boolean) {
   return inset
 }
 
+/**
+ * The floating button can be dragged anywhere so it never hides a button or text the user needs. The spot is
+ * remembered in this browser and kept inside the window when it is resized. A press that barely moves is a tap.
+ */
+function useDraggableLauncher(onTap: () => void) {
+  const [offset, setOffset] = useState<LauncherOffset>(DEFAULT_LAUNCHER_OFFSET)
+  const [viewportWidth, setViewportWidth] = useState(0)
+  const drag = useRef<{ id: number; x: number; y: number; start: LauncherOffset; moved: boolean } | null>(null)
+  const viewport = () => ({ width: window.innerWidth, height: window.innerHeight })
+
+  useEffect(() => {
+    let saved: LauncherOffset | null = null
+    try { saved = parseLauncherOffset(window.localStorage.getItem(LAUNCHER_STORAGE_KEY)) } catch { /* storage blocked */ }
+    const fit = () => { setViewportWidth(window.innerWidth); setOffset((current) => clampLauncherOffset(current, viewport())) }
+    setOffset(clampLauncherOffset(saved ?? DEFAULT_LAUNCHER_OFFSET, viewport()))
+    setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+
+  const handlers = {
+    onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+      if (event.button !== 0) return
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: offset, moved: false }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    },
+    onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+      const current = drag.current
+      if (!current || current.id !== event.pointerId) return
+      const dx = event.clientX - current.x
+      const dy = event.clientY - current.y
+      if (!current.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+      current.moved = true
+      setOffset(clampLauncherOffset({ right: current.start.right - dx, bottom: current.start.bottom - dy }, viewport()))
+    },
+    onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+      const current = drag.current
+      if (!current || current.id !== event.pointerId) return
+      drag.current = null
+      if (!current.moved) { onTap(); return }
+      setOffset((latest) => {
+        try { window.localStorage.setItem(LAUNCHER_STORAGE_KEY, JSON.stringify(latest)) } catch { /* storage blocked */ }
+        return latest
+      })
+    },
+    onPointerCancel() { drag.current = null },
+    /** Keyboard users open it with Enter or Space; pointer taps are handled on pointer up. */
+    onClick(event: ReactMouseEvent<HTMLButtonElement>) { if (event.detail === 0) onTap() },
+  }
+  return { offset, onLeft: viewportWidth > 0 && launcherOnLeft(offset, viewportWidth), handlers }
+}
+
 function newConversationId() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())
 }
@@ -97,6 +158,7 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
   }
   useEffect(() => () => clearTimeout(momentTimer.current), [])
   const keyboard = useKeyboardInset(open)
+  const launcher = useDraggableLauncher(() => setOpen(true))
   const avatarState: AssistantAvatarState = busy ? 'thinking' : moment ?? 'idle'
 
   useEffect(() => {
@@ -147,12 +209,12 @@ export function AssistantWidget({ canAskAboutOrders }: { canAskAboutOrders: bool
   const reset = () => { setTurns([]); setError(''); setConversationId(newConversationId()) }
 
   if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} aria-label={t('AI Assistant')} title={t('AI Assistant')} className="fixed bottom-5 right-5 z-30 grid h-16 w-16 place-items-center rounded-full border border-orange-100 bg-surface shadow-lg transition-transform duration-brand hover:scale-105 print:hidden" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
+    return <button type="button" {...launcher.handlers} aria-label={t('AI Assistant')} title={t('AI Assistant — drag to move')} className="fixed z-30 grid h-16 w-16 cursor-grab touch-none select-none place-items-center rounded-full border border-orange-100 bg-surface shadow-lg transition-transform duration-brand hover:scale-105 active:cursor-grabbing print:hidden" style={{ right: launcher.offset.right, bottom: `calc(${launcher.offset.bottom}px + env(safe-area-inset-bottom))` }}>
       <AssistantAvatar state={avatarState} size={52} />
     </button>
   }
 
-  return <section role="dialog" aria-label={t('AI Assistant')} className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(640px,calc(100dvh-2.5rem))] sm:w-[400px] sm:rounded-2xl print:hidden" style={keyboard ? { bottom: keyboard.bottom, height: keyboard.height } : undefined}>
+  return <section role="dialog" aria-label={t('AI Assistant')} className={`fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-5 ${launcher.onLeft ? 'sm:left-5' : 'sm:right-5'} sm:h-[min(640px,calc(100dvh-2.5rem))] sm:w-[400px] sm:rounded-2xl print:hidden`} style={keyboard ? { bottom: keyboard.bottom, height: keyboard.height } : undefined}>
     <header className="flex items-center gap-2 border-b border-border px-4 py-3">
       <AssistantAvatar state={avatarState} size={36} />
       <h2 className="flex-1 text-sm font-semibold text-text">{t('AI Assistant')}</h2>

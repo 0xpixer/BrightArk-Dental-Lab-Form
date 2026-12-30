@@ -1347,6 +1347,7 @@ export const ID: Dictionary = {
   'Use a valid date': 'Gunakan tanggal yang valid',
   // components/assistant/AssistantWidget.tsx
   'AI Assistant': 'Asisten AI',
+  'AI Assistant — drag to move': 'Asisten AI — seret untuk memindahkan',
   'New chat': 'Obrolan baru',
   'Send': 'Kirim',
   'Thinking…': 'Sedang berpikir…',

@@ -1344,6 +1344,7 @@ export const ES: Dictionary = {
   'Use a valid date': 'Use una fecha válida',
   // components/assistant/AssistantWidget.tsx
   'AI Assistant': 'Asistente de IA',
+  'AI Assistant — drag to move': 'Asistente de IA — arrastre para moverlo',
   'New chat': 'Nueva conversación',
   'Send': 'Enviar',
   'Thinking…': 'Pensando…',
