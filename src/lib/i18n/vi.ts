@@ -1346,6 +1346,7 @@ export const VI: Dictionary = {
   'Use a valid date': 'Hãy dùng ngày hợp lệ',
   // components/assistant/AssistantWidget.tsx
   'AI Assistant': 'Trợ lý AI',
+  'AI Assistant — drag to move': 'Trợ lý AI — kéo để di chuyển',
   'New chat': 'Cuộc trò chuyện mới',
   'Send': 'Gửi',
   'Thinking…': 'Đang suy nghĩ…',
